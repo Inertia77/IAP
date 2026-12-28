@@ -43,7 +43,7 @@ jobs:
             }
             const p=await b.newPage();
             p.setDefaultTimeout(5000);
-            let rows=[],writes=0,library=[];
+            let rows=[],writes=0,library=[],resource={title:'Original',category:'News',url:'https://example.com/',note:'topic',group_id:'G',item_id:'I',revision:3};
             await p.route('https://**',async r=>{
               const req=r.request();
               if(!req.url().includes('.supabase.co/'))return r.abort();
@@ -55,7 +55,13 @@ jobs:
                 if(req.url().includes('iap_ai_save')){const body=req.postDataJSON();item.note=body.prompt;item.enabled=body.active;item.url=body.chat}
                 return r.fulfill({headers,json:{revision:2,items:[item]}});
               }
-              if(req.url().includes('iap_reference_index'))return r.fulfill({headers,json:[{title:'Read only',category:'News',url:'https://example.com',note:'topic'},{title:'Unsafe',category:'News',url:'javascript:alert(1)'}]});
+              if(req.url().includes('iap_edit_reference')){
+                const v=req.postDataJSON();
+                assert.equal(v.entry_id,'I');assert.equal(v.category_id,'G');assert.equal(v.expected,resource.revision);
+                if(v.label==='Stale')return r.fulfill({status:409,headers,json:{}});
+                resource.title=v.label;resource.revision++;return r.fulfill({headers,json:resource.revision});
+              }
+              if(req.url().includes('iap_reference_index'))return r.fulfill({headers,json:[resource,{title:'Unsafe',category:'News',url:'javascript:alert(1)'}]});
               if(req.url().includes('iap_library')){
                 if(req.method()!=='GET')library=[{entries:req.postDataJSON().entries,revision:'rev'}];
                 return r.fulfill({headers,json:library});
@@ -75,11 +81,16 @@ jobs:
             await p.click('#cancel');await p.setViewportSize({width:375,height:812});
             await p.click('#libraryButton');await p.waitForSelector('#results a');
             assert.equal(await p.locator('#results a').count(),1);
-            assert.equal(await p.locator('#results button').count(),0);
+            assert.equal(await p.locator('#results button').count(),1);
+            await p.click('#results button');
+            assert(await p.isHidden('#removeRef'));assert(!await p.isEditable('#rc'));
+            await p.fill('#rt','Stale');await p.click('#refForm button:last-child');await p.waitForSelector('#refError:text("未确认保存")');
+            await p.fill('#rt','Revised');await p.click('#refForm button:last-child');await p.waitForSelector('#results b:text("Revised")');
+            await p.reload();await p.waitForSelector('#results b:text("Revised")');
             assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             await p.click('#newRef');await p.fill('#rt','New');await p.fill('#ru','https://example.org');
-            await p.click('#refForm button:last-child');await p.waitForSelector('#results button');
-            await p.reload();await p.waitForSelector('#results button');
+            await p.click('#refForm button:last-child');await p.waitForSelector('#results b:text("New")');
+            await p.reload();await p.waitForSelector('#results b:text("New")');
             await p.selectOption('#category','News');assert.equal(await p.locator('#results a').count(),1);
             await p.selectOption('#category','');await p.fill('#findRef','topic');assert.equal(await p.locator('#results a').count(),1);
             await p.fill('#findRef','');await p.click('#results button');await p.fill('#rt','Updated');await p.click('#refForm button:last-child');

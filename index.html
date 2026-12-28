@@ -35,9 +35,9 @@ header strong{display:flex;align-items:center;gap:12px}header i{display:grid;pla
 </style>
 <main id="library" hidden>
 <section><h1>统一资料库</h1><button id="refreshLib">刷新</button><button id="newRef" disabled>＋ 新建资料</button></section>
-<section><input type="search" id="findRef" aria-label="搜索资料" placeholder="搜索标题、备注、分组或网址"><select id="category" aria-label="资料分组"><option value="">全部分组</option></select><select id="source" aria-label="资料来源"><option value="">全部来源</option><option>IAP</option><option>TaskRing</option></select></section>
+<section><input type="search" id="findRef" aria-label="搜索资料" placeholder="搜索标题、备注、分组或网址"><select id="category" aria-label="资料分组"><option value="">全部分组</option></select><select id="source" aria-label="资料来源"><option value="">全部来源</option><option>自建资料</option><option>生态资料</option></select></section>
 <p id="libState" role="status"></p><div id="results"></div></main>
-<dialog id="editor"><form id="refForm"><h3>资料设置</h3>
+<dialog id="editor"><form id="refForm"><h3>资料设置</h3><p id="refHint"></p>
 <label>标题<input id="rt" required maxlength="120"></label><label>网址<input type="url" pattern="https://.+" id="ru" required placeholder="https://"></label><label>分组<input id="rc" required maxlength="60" list="categories"></label><datalist id="categories"></datalist><label>备注<input id="rn" maxlength="500"></label>
 <output id="refError"></output><section><button type="button" id="removeRef">删除</button><button type="button" id="cancelRef">取消</button><button>保存</button></section></form></dialog>
 <style>
@@ -81,7 +81,7 @@ header strong{display:flex;align-items:center;gap:12px}header i{display:grid;pla
 <input type="file" id="pickFile" accept=".json,application/json" hidden>
 <output id="careInfo" role="status"></output>
 <h3>各应用的数据归属</h3>
-<details><summary>IAP · 入口、资料与工作流</summary><p>入口和自建资料独立保存。标注 TaskRing 的资料在原应用修改。AI 工作流与 TaskRing 共用，编辑会同步生效。入口备份不含资料和 Prompt。</p></details>
+<details><summary>IAP · 入口、资料与工作流</summary><p>入口和自建资料独立保存。原有生态资料和 AI 工作流由 IAP 管理，修改会同步到 TaskRing。两类资料均仅本人可见。入口备份不含资料和 Prompt。</p></details>
 <details><summary>TaskRing · 日常任务和完成记录</summary><p>任务在 TaskRing 勾选或撤销。需要核对历史配置时，从终端进入管理终端的数据治理。先核对版本，再决定是否恢复。</p></details>
 <details><summary>ACADEMY · 学习计划与研究</summary><p>在学科目录维护链接，在双轨面板调整后续轮换。TaskRing 提供完成记录。独立课程仅在当前浏览器保存。</p></details>
 <details><summary>GUCC · 游戏研究与创作</summary><p>角色资料、研究 Chat 和制作模板由 GUCC 管理。通用工作流在 IAP 管理。GUCC 单独登录。</p></details>
@@ -207,7 +207,7 @@ function showRefs(reset=false){
  }
  const out=$('#results');out.replaceChildren()
  all.forEach((x,i)=>{
-  const src=i<own.length?'IAP':'TaskRing'
+  const src=i<own.length?'自建资料':'生态资料'
   if(filter.value&&filter.value!==x.category||$('#source').value&&$('#source').value!==src)return
   if(![x.title,x.note,x.category,x.url].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))return
   let row=document.createElement('div'),a=document.createElement('a')
@@ -216,10 +216,10 @@ function showRefs(reset=false){
    if(t){let el=document.createElement(tag);el.textContent=t;a.append(el)}
   }
   row.append(a)
-  if(src==='IAP'){let btn=document.createElement('button');btn.textContent='编辑';btn.onclick=()=>editRef(i);row.append(btn)}
+  if(i<own.length||x.item_id){let btn=document.createElement('button');btn.textContent='编辑';btn.onclick=()=>editRef(i);row.append(btn)}
   out.append(row)
  })
- info.textContent=(out.childElementCount?'显示 '+out.childElementCount+' / '+all.length+' 条':'没有匹配的资料')+'　·　TaskRing 资料请在原应用修改'
+ info.textContent=(out.childElementCount?'显示 '+out.childElementCount+' / '+all.length+' 条':'没有匹配的资料')+'　·　生态资料的修改会同步到 TaskRing'
 }
 async function readRefs(){
  if(writing||editor.open)return
@@ -228,7 +228,7 @@ async function readRefs(){
  info.textContent='正在读取个人资料…'
  try{
   const s=await authorize()
-  const [rows,index]=await Promise.all([request(libraryPath,null,s.token),request('/rest/v1/iap_reference_index?select=title,category,note,url&order=section_no,item_no',null,s.token)])
+  const [rows,index]=await Promise.all([request(libraryPath,null,s.token),request('/rest/v1/iap_reference_index?select=title,category,note,url,group_id,item_id,revision&order=section_no,item_no',null,s.token)])
   if(id!==seq||readSession()?.id!==s.id)return
   own=rows[0]?.entries||[];version=rows[0]?.revision||null
   if(!own.every(x=>x&&valid(x.url)&&typeof x.title==='string'&&typeof x.category==='string'))throw Error()
@@ -237,17 +237,38 @@ async function readRefs(){
 }
 function editRef(i){
  if(!ready||writing)return
- idx=i;let x=own[i]||{}
+ idx=i;const shared=i>=own.length
+ const x=shared?refs[i-own.length]:own[i]||{}
+ $('#rc').readOnly=shared
+ $('#refHint').textContent=shared?'生态资料 · 保留原有分组和引用，保存后同步至 TaskRing。':'自建资料 · 仅保存在 IAP。'
  $('#rt').value=x.title||'';$('#ru').value=x.url||'';$('#rn').value=x.note||'';$('#rc').value=x.category||filter.value||'个人收藏'
- $('#removeRef').hidden=i<0;$('#refError').textContent='';editor.showModal()
+ $('#removeRef').hidden=i<0||shared;$('#refError').textContent='';editor.showModal()
 }
 async function writeRef(remove){
  if(!ready||writing)return
  let next=own.slice(),err=$('#refError')
+ const shared=idx>=own.length?refs[idx-own.length]:null
+ if(shared&&remove)return
  if(remove){if(idx<0||!confirm('删除这条 IAP 资料？'))return;next.splice(idx,1)}
  else{
   let x={title:$('#rt').value.trim(),url:$('#ru').value.trim(),category:$('#rc').value.trim(),note:$('#rn').value.trim()}
   if(!valid(x.url)||!x.category||!x.title){err.textContent='请填写有效标题、分组与 HTTPS 地址。';return}
+  if(shared){
+   if(!shared.item_id||refs.some(r=>r!==shared&&r.group_id===shared.group_id&&r.url===x.url&&x.url!==shared.url)){
+    err.textContent='该分组已有此网址，请核对。';return
+   }
+   writing=true;err.textContent='正在保存…'
+   try{
+    const s=await authorize()
+    const revision=await request('/rest/v1/rpc/iap_edit_reference',{expected:shared.revision,category_id:shared.group_id,entry_id:shared.item_id,label:x.title,link:new URL(x.url).href,memo:x.note},s.token)
+    if(!Number.isSafeInteger(revision)||revision<=shared.revision||readSession()?.id!==s.id)throw Error()
+    for(const r of refs)if(r.group_id===shared.group_id)r.revision=revision
+    Object.assign(shared,x,{url:new URL(x.url).href})
+    editor.close();showRefs();info.textContent='生态资料已保存，TaskRing 已同步。'
+   }catch{err.textContent='未确认保存。请保留修改，关闭编辑并刷新核对最新版本。'}
+   finally{writing=false}
+   return
+  }
   if(next.some((e,i)=>i!==idx&&e.url===x.url&&e.category===x.category)){err.textContent='该分组已有此地址。';return}
   if(idx<0)next.unshift(x);else next[idx]=x
  }
@@ -307,7 +328,7 @@ async function readAI(){
  try{
   const s=await authorize(),data=await request('/rest/v1/rpc/iap_ai_list',{},s.token)
   if(n===aiSeq&&s.id===readSession()?.id)adoptAI(data,id)
- }catch{if(n===aiSeq)as.textContent='读取失败，请检查登录状态、网络及 TaskRing 工作区后刷新。'}
+ }catch{if(n===aiSeq)as.textContent='读取失败，请检查登录状态、网络及 IAP 资料状态后刷新。'}
 }
 $('#copy').onclick=async()=>{
  const item=selected
