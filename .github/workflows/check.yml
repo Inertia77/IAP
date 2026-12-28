@@ -41,6 +41,11 @@ jobs:
               p.once('dialog',d=>d.accept());await pick();await p.waitForSelector('#care',{state:'hidden'});
               assert.equal(await p.locator('#portal a').count(),12);
               await p.evaluate(()=>localStorage.removeItem('iap.links.1'));await p.reload();
+              await p.keyboard.press('/');assert(await p.evaluate(()=>document.activeElement.id==='q'));
+              await p.fill('#q','学习');await p.keyboard.press('ArrowDown');
+              assert.equal(await p.innerText('#portal .picked b'),'ACADEMY');
+              assert.equal(await p.locator('#quickResults a').count(),0);
+              await p.keyboard.press('Escape');assert.equal(await p.inputValue('#q'),'');
               await p.fill('#q','学习');
               assert.equal(await p.locator('#portal a').count(),1);
               await Promise.all([p.waitForEvent('popup'),p.click('#portal a')]);
@@ -104,6 +109,15 @@ jobs:
             await p.waitForSelector('#editNotice:text("另一台设备")');
             assert.equal(await p.locator('#portal a').count(),11);
             await p.click('#cancel');await p.setViewportSize({width:375,height:812});
+            await p.fill('#q','topic');await p.waitForSelector('#quickResults a');
+            assert.equal(await p.getAttribute('#quickResults a','href'),'https://example.com/');
+            await p.fill('#q','Sample prompt');await p.waitForSelector('#quickResults button');
+            assert.equal(await p.textContent('#quickResults button'),'Demo');
+            assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');
+            await p.waitForSelector('#aiText:text("Sample prompt")');
+            await p.click('#homeButton');await p.waitForSelector('#q');
+            assert.equal(await p.inputValue('#q'),'');
             await p.click('#libraryButton');await p.waitForSelector('#results a');
             assert.equal(await p.locator('#results a').count(),1);
             assert.equal(await p.locator('#results button').count(),1);

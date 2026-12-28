@@ -8,8 +8,16 @@
 @media(max-width:900px){article{grid-template-columns:repeat(3,1fr)}}@media(max-width:600px){article{grid-template-columns:repeat(2,1fr);gap:9px}a{padding:15px 12px}img,em{width:43px;height:43px;margin-bottom:15px}section{margin:25px 0 16px}b{font-size:16px}time{font-size:12px}footer{margin-top:30px}header{padding:15px 0}strong{font-size:13px}}
 </style>
 <header><strong><img class="brand" src="./icons/vector-64.png" alt="">INERTIA</strong><div class="tabs" role="navigation" aria-label="主导航"><button id="homeButton">应用中心</button><button id="libraryButton">资料库</button><button id="aiButton">AI 协作</button></div><time></time><div class="identity"><span id="mode" title="入口配置位置"></span><button id="accountBtn">账号登录</button></div></header><div id="portal">
-<section><h1>应用中心</h1><input id="q" type="search" placeholder="搜索入口   /" aria-label="搜索入口"></section>
-<article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><div id="groupTools" hidden><button id="newGroup">＋ 新建分组</button></div><nav></nav><div id="customGroups"></div>
+<section><h1>应用中心</h1><input id="q" type="search" placeholder="搜索应用、网站、资料、工作流   /" aria-label="全局搜索" aria-controls="quickResults"></section>
+<p id="quickHint" role="status"></p><article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><div id="groupTools" hidden><button id="newGroup">＋ 新建分组</button></div><nav></nav><div id="customGroups"></div><div id="quickResults"></div>
+<style>
+#quickHint:empty{display:none}
+#quickResults :is(a,button){display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:7px 0;padding:13px 38px 13px 14px;border-radius:12px;background:#191a20}
+#quickResults button:after{content:" ›";color:#aab6c9}
+#portal .picked{outline:2px solid #c1d4ff;outline-offset:2px}
+#portal.searching>article:empty,#portal.searching>article:empty+section h3,#portal.searching>nav:empty{display:none}
+#portal.searching>section:nth-of-type(2){margin:12px 0;flex-wrap:wrap}
+</style>
 <style>#groupTools{margin-bottom:14px}#customGroups section{margin:24px 0 12px;flex-wrap:wrap}#customGroups h3{margin:0;overflow-wrap:anywhere}#customGroups button{font-size:13px}#groupForm section{gap:6px}#customGroups nav:empty:after{content:"暂无入口";color:#abb1bc;font-size:14px}</style><p id="msg"></p>
 <style>
 header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-block;width:38px;height:38px;border-radius:10px;vertical-align:middle;margin:0}header time{margin-left:auto;margin-right:12px}#notice{font-size:13px;color:#d9dfe9;margin:0}#notice:empty{display:none}#account input{width:100%}#account button{margin:5px 2px}#accountBtn{font-size:13px}footer{flex-wrap:wrap}body:has(dialog[open]) #notice{display:none}dialog p{font-size:14px}dialog output{display:block;color:#d9dfe9;font-size:14px}h1:before{content:"IAP    /    WORKSPACE";display:block;font:11px monospace;letter-spacing:3px;color:#d9dfe9;margin-bottom:12px} @media(max-width:550px){header time{display:none}}
@@ -204,7 +212,7 @@ for(const f of groups){
 }
 for(let x of entries(list)){
 let sub=['任务管理','游戏与创作','个人经济','身体与训练','双轨学习'][x.id]||''
-if(!(x.name+sub+(groups.find(f=>f.id===x.group)?.name||"")).toLowerCase().includes(q.value.trim().toLowerCase()))continue
+if(!(x.name+' '+sub+' '+new URL(x.url).hostname+' '+(groups.find(f=>f.id===x.group)?.name||"")).toLowerCase().includes(q.value.trim().toLowerCase()))continue
 let a=document.createElement('a')
 a.style.setProperty('--t',['#31537966','#177d8b52','#91734155','#66842244','#7866bb55'][x.id]||'#35435a44')
 if(editing){a.href='#';a.onclick=e=>{e.preventDefault();edit(x)}}else{a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'}
@@ -216,7 +224,10 @@ if(!x.group){let s=document.createElement('small');s.textContent=sub||new URL(x.
 ;(blocks.get(x.group)||$(x.group?'nav':'article')).append(a)}
 for(const grid of blocks.values())grid.parentElement.hidden=!!q.value.trim()&&!grid.childElementCount
 $('#manage').textContent=editing?'完成管理':'管理入口'
-$('#msg').textContent=!$('#portal a')?'没有匹配的入口':editing?'点击入口可编辑、移动或排序。':''}
+extra.replaceChildren()
+$('#portal').classList.toggle('searching',!!q.value.trim())
+cursor=-1
+$('#msg').textContent=!$('#portal a')?'没有匹配的入口':editing?'点击入口可编辑、移动或排序。':'';showQuick()}
 function edit(x,group=0){
  $('#editNotice').textContent='';current=x
  $('#n').value=x?.name||'';$('#u').value=x?.url||''
@@ -235,7 +246,77 @@ let rest=list.filter(y=>y!==current),same=rest.filter(y=>y.group===group)
 same.splice(+$('#pos').value-1,0,{...current,name,url,group});save([...same,...rest.filter(y=>y.group!==group)])}
 $('#del').onclick=()=>{if(confirm('仅移除此入口？'))save(list.filter(y=>y!==current))}
 $('#cancel').onclick=()=>d.close();$('#add').onclick=()=>edit();$('#manage').onclick=()=>{editing=!editing;q.value='';render()};q.oninput=render
-document.onkeydown=e=>{if(location.hash==="#ai"||location.hash==="#library"||d.open||gd.open||account.open||care.open||e.isComposing)return;if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Enter'&&document.activeElement===q)$('#portal a')?.click()}
+const extra=$('#quickResults'),hint=$('#quickHint')
+let quickData=null,quickFlight=null,quickEpoch=0,cursor=-1
+function clearQuick(){
+ quickEpoch++;quickData=null;quickFlight=null;cursor=-1
+ extra.replaceChildren();hint.textContent=''
+}
+async function loadQuick(){
+ const epoch=quickEpoch,accountId=user
+ try{
+  const s=await authorize()
+  if(epoch!==quickEpoch||s.id!==accountId)return
+  const parts=await Promise.allSettled([
+    request(libraryPath,null,s.token).then(rows=>rows[0]?.entries||[]),
+    request(indexPath,null,s.token),
+    request('/rest/v1/rpc/iap_ai_list',{},s.token).then(data=>data.items)
+  ])
+  if(epoch!==quickEpoch||readSession()?.id!==accountId||user!==accountId)return
+  const [personal,shared,flows]=parts.map(p=>Array.isArray(p.value)?p.value:[])
+  quickData={resources:[...personal,...shared].filter(x=>x&&valid(x.url)),flows:flows.filter(x=>x?.enabled===true),partial:parts.some(p=>!Array.isArray(p.value))}
+ }catch{if(epoch===quickEpoch)quickData={resources:[],flows:[],partial:true}}
+ finally{
+  if(epoch===quickEpoch){
+   quickFlight=null
+   if(quickData)showQuick()
+   else hint.textContent='登录状态已变化，请刷新页面。'
+  }
+ }
+}
+function quickTargets(){return [...document.querySelectorAll('#portal a,#quickResults button')]}
+function showQuick(){
+ extra.replaceChildren();hint.textContent=''
+ const term=q.value.trim().toLowerCase()
+ if(!term||editing||$('#portal').hidden){if(quickData||quickFlight)clearQuick();return}
+ const msg=$('#msg');msg.textContent=''
+ if(!user){hint.textContent=($('#portal a')?'':'没有匹配的入口。')+'登录后可同时搜索资料和 AI 工作流。';return}
+ if(!quickData){
+  hint.textContent='正在读取资料与工作流…'
+  if(!quickFlight)quickFlight=loadQuick()
+  return
+ }
+ function section(title,items,fields,workflow){
+  const matches=items.filter(x=>fields.map(k=>x[k]).join(' ').toLowerCase().includes(term))
+  if(!matches.length)return
+  const heading=document.createElement('h3');heading.textContent=title+' · '+matches.length;extra.append(heading)
+  for(const item of matches){
+   const el=document.createElement(workflow?'button':'a')
+   el.textContent=item.title||item.url
+   if(workflow)el.onclick=()=>{aq.value='';af.value='on';selected=item;location.hash='ai'}
+   else{el.target='_blank';el.rel='noopener noreferrer';el.href=item.url;const meta=document.createElement('small');meta.textContent=item.category||new URL(item.url).hostname;el.append(meta)}
+   extra.append(el)
+  }
+ }
+ section('资料库',quickData.resources,['title','category','note','url'],false)
+ section('AI 协作',quickData.flows,['title','note'],true)
+ const count=quickTargets().length
+ hint.textContent=(count?count+' 项匹配 · ↑ ↓ 选择，回车打开':'没有匹配结果')+(quickData.partial?' · 部分内容读取失败，请清空后重试。':'')
+}
+document.onkeydown=e=>{
+ if($('#portal').hidden||document.querySelector('dialog[open]')||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus();q.select();return}
+ if(document.activeElement!==q)return
+ if(e.key==='Escape'){e.preventDefault();q.value='';render();return}
+ const targets=quickTargets()
+ if(!targets.length)return
+ if(e.key==='Enter'){e.preventDefault();targets[Math.max(cursor,0)]?.click();return}
+ if(!['ArrowDown','ArrowUp'].includes(e.key)||!q.value.trim())return
+ e.preventDefault()
+ targets[cursor]?.classList.remove('picked')
+ cursor=(cursor<0?(e.key==='ArrowDown'?0:targets.length-1):(cursor+(e.key==='ArrowDown'?1:-1)+targets.length)%targets.length)
+ targets[cursor].classList.add('picked');targets[cursor].scrollIntoView({block:'nearest'})
+}
 function tick(){$('time').textContent=new Date().toLocaleString('zh-CN',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' JST'}tick();setInterval(tick,10000);render()
 const account=$('#account'), note=$('#notice'), authKey='iap.auth.v1'
 const originURL='https://tmktgfhynunrmftlgmnl.supabase.co', apiKey='sb_publishable_iWdF6XT9XuPsmZANPYGZSw_NihW3l_X'
@@ -298,6 +379,7 @@ function push(next){
  })
 }
 $('#accountBtn').onclick=()=>account.showModal()
+account.addEventListener('close',()=>{if(!$('#portal').hidden){clearQuick();render()}})
 $('#closeAccount').onclick=()=>account.close()
 $('#signin').onsubmit=e=>{e.preventDefault();let creds={email:$('#email').value.trim(),password:$('#pass').value};$('#pass').value='';work(()=>sync(creds))}
 $('#upload').onclick=()=>push(list)
@@ -307,6 +389,7 @@ window.addEventListener('storage',e=>{if(e.key===authKey&&readSession()?.id!==us
 window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&rev&&!gd.open&&!d.open&&!account.open&&!editing)work(()=>sync())})
 status('');if(readSession()){user=readSession().id;work(()=>sync())}
 const lib=$('#library'),editor=$('#editor'),filter=$('#category'),search=$('#findRef'),info=$('#libState')
+const indexPath='/rest/v1/iap_reference_index?select=title,category,note,url,group_id,item_id,revision&order=section_no,item_no'
 const libraryPath='/rest/v1/iap_library?select=entries,revision'
 let own=[],refs=[],version=null,ready=false,writing=false,idx=-1,seq=0
 function showRefs(reset=false){
@@ -341,7 +424,7 @@ async function readRefs(){
  info.textContent='正在读取个人资料…'
  try{
   const s=await authorize()
-  const [rows,index]=await Promise.all([request(libraryPath,null,s.token),request('/rest/v1/iap_reference_index?select=title,category,note,url,group_id,item_id,revision&order=section_no,item_no',null,s.token)])
+  const [rows,index]=await Promise.all([request(libraryPath,null,s.token),request(indexPath,null,s.token)])
   if(id!==seq||readSession()?.id!==s.id)return
   own=rows[0]?.entries||[];version=rows[0]?.revision||null
   if(!own.every(x=>x&&valid(x.url)&&typeof x.title==='string'&&typeof x.category==='string'))throw Error()
@@ -474,6 +557,7 @@ $('#aiButton').onclick=()=>location.hash='ai'
 account.addEventListener('close',()=>{if(!ai.hidden)readAI()})
 $('#homeButton').onclick=()=>location.hash='home'
 function route(){
+ clearQuick();q.value="";render()
  const showAI=location.hash==='#ai';ai.hidden=!showAI
  if(showAI)readAI()
 
