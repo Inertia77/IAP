@@ -24,11 +24,32 @@ jobs:
               await p.fill('#q','学习');
               assert.equal(await p.locator('a').count(),1);
               await Promise.all([p.waitForEvent('popup'),p.click('a')]);
-              await p.click('#add');await p.fill('#n','Test');await p.fill('#u','https://example.org');await p.fill('#pos','1');await p.click('form button:last-child');
+              await p.click('#add');await p.fill('#n','Test');await p.fill('#u','https://example.org');await p.fill('#pos','1');await p.click('dialog[open] form button:last-child');
               await p.reload();assert.equal(await p.locator('a b').first().innerText(),'Test');
               await p.click('#manage');await p.locator('a').first().click();p.on('dialog',d=>d.accept());await p.click('#del');await p.reload();
               assert.equal(await p.locator('a').count(),11);
             }
+            const p=await b.newPage();
+            p.setDefaultTimeout(5000);
+            let rows=[],writes=0;
+            await p.route('https://**',async r=>{
+              const req=r.request();
+              if(!req.url().includes('.supabase.co/'))return r.abort();
+              const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS'};
+              if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
+              if(req.url().includes('/token?'))return r.fulfill({headers,json:{access_token:'a',refresh_token:'b',expires_in:3600,user:{id:'test'}}});
+              if(req.method()==='POST'){writes++;rows=[{revision:'first',links:req.postDataJSON().links}]}
+              if(req.method()==='PATCH')return r.fulfill({headers,json:[]});
+              return r.fulfill({headers,json:rows});
+            });
+            await p.goto('file://'+process.cwd()+'/index.html');
+            await p.click('#accountBtn');await p.fill('#email','test@example.org');await p.fill('#pass','fake');await p.click('#signin button');
+            await p.waitForSelector('#upload');assert.equal(writes,0);await p.click('#upload');
+            await p.waitForSelector('#feedback:text("已保存")');assert.equal(writes,1);
+            await p.reload();await p.waitForSelector('#mode:text("云端配置")');
+            await p.click('#add');await p.fill('#n','Conflict');await p.fill('#u','https://example.org');await p.click('dialog[open] form button:last-child');
+            await p.waitForSelector('#editNotice:text("另一台设备")');
+            assert.equal(await p.locator('a').count(),11);
             await b.close();
           })().catch(e=>{console.error(e);process.exit(1)})
           JS
