@@ -31,13 +31,18 @@ jobs:
             }
             const p=await b.newPage();
             p.setDefaultTimeout(5000);
-            let rows=[],writes=0;
+            let rows=[],writes=0,library=[];
             await p.route('https://**',async r=>{
               const req=r.request();
               if(!req.url().includes('.supabase.co/'))return r.abort();
               const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS'};
               if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
               if(req.url().includes('/token?'))return r.fulfill({headers,json:{access_token:'a',refresh_token:'b',expires_in:3600,user:{id:'test'}}});
+              if(req.url().includes('iap_reference_index'))return r.fulfill({headers,json:[{title:'Read only',category:'News',url:'https://example.com',note:'topic'},{title:'Unsafe',category:'News',url:'javascript:alert(1)'}]});
+              if(req.url().includes('iap_library')){
+                if(req.method()!=='GET')library=[{entries:req.postDataJSON().entries,revision:'rev'}];
+                return r.fulfill({headers,json:library});
+              }
               if(req.method()==='POST'){writes++;rows=[{revision:'first',links:req.postDataJSON().links}]}
               if(req.method()==='PATCH')return r.fulfill({headers,json:[]});
               return r.fulfill({headers,json:rows});
@@ -50,6 +55,20 @@ jobs:
             await p.click('#add');await p.fill('#n','Conflict');await p.fill('#u','https://example.org');await p.click('dialog[open] form button:last-child');
             await p.waitForSelector('#editNotice:text("另一台设备")');
             assert.equal(await p.locator('a').count(),11);
+            await p.click('#cancel');await p.setViewportSize({width:375,height:812});
+            await p.click('#libraryButton');await p.waitForSelector('#results a');
+            assert.equal(await p.locator('#results a').count(),1);
+            assert.equal(await p.locator('#results button').count(),0);
+            assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            await p.click('#newRef');await p.fill('#rt','New');await p.fill('#ru','https://example.org');
+            await p.click('#refForm button:last-child');await p.waitForSelector('#results button');
+            await p.reload();await p.waitForSelector('#results button');
+            await p.selectOption('#category','News');assert.equal(await p.locator('#results a').count(),1);
+            await p.selectOption('#category','');await p.fill('#findRef','topic');assert.equal(await p.locator('#results a').count(),1);
+            await p.fill('#findRef','');await p.click('#results button');await p.fill('#rt','Updated');await p.click('#refForm button:last-child');
+            await p.waitForSelector('#results b:text("Updated")');
+            await p.click('#results button');p.on('dialog',d=>d.accept());await p.click('#removeRef');await p.waitForSelector('#editor',{state:'hidden'});
+            assert.equal(library[0].entries.length,0);
             await b.close();
           })().catch(e=>{console.error(e);process.exit(1)})
           JS
