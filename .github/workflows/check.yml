@@ -38,6 +38,11 @@ jobs:
               const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS'};
               if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
               if(req.url().includes('/token?'))return r.fulfill({headers,json:{access_token:'a',refresh_token:'b',expires_in:3600,user:{id:'test'}}});
+              if(req.url().includes('iap_ai_')){
+                let item={id:'w1',title:'Demo',enabled:true,note:'Sample prompt',url:'https://chatgpt.com/'};
+                if(req.url().includes('iap_ai_save')){const body=req.postDataJSON();item.note=body.prompt;item.enabled=body.active;item.url=body.chat}
+                return r.fulfill({headers,json:{revision:2,items:[item]}});
+              }
               if(req.url().includes('iap_reference_index'))return r.fulfill({headers,json:[{title:'Read only',category:'News',url:'https://example.com',note:'topic'},{title:'Unsafe',category:'News',url:'javascript:alert(1)'}]});
               if(req.url().includes('iap_library')){
                 if(req.method()!=='GET')library=[{entries:req.postDataJSON().entries,revision:'rev'}];
@@ -69,6 +74,15 @@ jobs:
             await p.waitForSelector('#results b:text("Updated")');
             await p.click('#results button');p.on('dialog',d=>d.accept());await p.click('#removeRef');await p.waitForSelector('#editor',{state:'hidden'});
             assert.equal(library[0].entries.length,0);
+            await p.click('#aiButton');await p.waitForSelector('#aiText:text("Sample prompt")');
+            assert.equal(await p.innerText('#openChat'),'打开 ChatGPT');
+            await p.click('#copy');await p.click('#aiEdit');await p.fill('#prompt','Updated prompt');
+            await p.fill('#chat','https://example.org/');await p.click('#aiForm button:last-child');
+            await p.waitForSelector('#aiError:text("请填写")');
+            await p.fill('#chat','https://chatgpt.com/c/demo');await p.selectOption('#enabled',{index:1});await p.click('#aiForm button:last-child');
+            await p.waitForSelector('#aiText:text("Updated prompt")');
+            assert(await p.isDisabled('#copy'));assert(await p.isHidden('#openChat'));
+            assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             await b.close();
           })().catch(e=>{console.error(e);process.exit(1)})
           JS
