@@ -47,6 +47,23 @@ jobs:
               await p.click('#add');await p.fill('#n','Test');await p.fill('#u','https://example.org');await p.fill('#pos','1');await p.click('dialog[open] form button:last-child');
               await p.reload();assert.equal(await p.locator('#portal a b').first().innerText(),'Test');
               await p.click('#manage');await p.locator('#portal a').first().click();p.on('dialog',d=>d.accept());await p.click('#del');await p.reload();
+              await p.click('#manage');
+              for(const name of ['Reading','Projects']){
+                await p.click('#newGroup');await p.fill('#groupName',name);await p.fill('#groupPos','1');await p.click('#saveGroup');
+              }
+              assert.deepEqual(await p.locator('#customGroups h3').allTextContents(),['Projects','Reading']);
+              await p.locator('#customGroups button').first().click();await p.fill('#groupName','Research');await p.click('#saveGroup');
+              await p.locator('article a').first().click();await p.selectOption('#g',{label:'Research'});
+              await p.click('dialog[open] form button:last-child');await p.reload();
+              assert.equal(await p.innerText('#customGroups a b'),'TaskRing');
+              await p.click('#careBtn');
+              const [backup]=await Promise.all([p.waitForEvent('download'),p.click('#downloadLinks')]);
+              const v2=JSON.parse(require('fs').readFileSync(await backup.path(),'utf8'));
+              assert.equal(v2.groups.length,2);assert.equal(v2.type,'iap-links-v2');
+              await p.keyboard.press('Escape');await p.click('#manage');
+              assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+              await p.locator('#customGroups button').first().click();await p.click('#dropGroup');await p.reload();
+              assert.equal(await p.locator('#portal > nav b').filter({hasText:'TaskRing'}).count(),1);
               assert.equal(await p.locator('#portal a').count(),11);
             }
             const p=await b.newPage();

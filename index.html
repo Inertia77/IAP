@@ -9,13 +9,20 @@
 </style>
 <header><strong><img class="brand" src="./icons/vector-64.png" alt="">INERTIA</strong><div class="tabs" role="navigation" aria-label="主导航"><button id="homeButton">应用中心</button><button id="libraryButton">资料库</button><button id="aiButton">AI 协作</button></div><time></time><div class="identity"><span id="mode" title="入口配置位置"></span><button id="accountBtn">账号登录</button></div></header><div id="portal">
 <section><h1>应用中心</h1><input id="q" type="search" placeholder="搜索入口   /" aria-label="搜索入口"></section>
-<article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><nav></nav><p id="msg"></p>
+<article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><div id="groupTools" hidden><button id="newGroup">＋ 新建分组</button></div><nav></nav><div id="customGroups"></div>
+<style>#groupTools{margin-bottom:14px}#customGroups section{margin:24px 0 12px;flex-wrap:wrap}#customGroups h3{margin:0;overflow-wrap:anywhere}#customGroups button{font-size:13px}#groupForm section{gap:6px}#customGroups nav:empty:after{content:"暂无入口";color:#abb1bc;font-size:14px}</style><p id="msg"></p>
 <style>
 header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-block;width:38px;height:38px;border-radius:10px;vertical-align:middle;margin:0}header time{margin-left:auto;margin-right:12px}#notice{font-size:13px;color:#d9dfe9;margin:0}#notice:empty{display:none}#account input{width:100%}#account button{margin:5px 2px}#accountBtn{font-size:13px}footer{flex-wrap:wrap}body:has(dialog[open]) #notice{display:none}dialog p{font-size:14px}dialog output{display:block;color:#d9dfe9;font-size:14px}h1:before{content:"IAP    /    WORKSPACE";display:block;font:11px monospace;letter-spacing:3px;color:#d9dfe9;margin-bottom:12px} @media(max-width:550px){header time{display:none}}
 </style>
 <footer><button id="careBtn">数据与维护</button><output id="notice" role="status"></output></footer></div>
 
 <dialog><form><h3>入口设置</h3><label>名称<input required maxlength="32" id="n"></label><label>网址<input required type="url" pattern="https://.+" placeholder="https://" id="u"></label><label>分组　<select id="g"><option>应用中心</option><option>常用工具</option></select></label><label>组内顺序<input id="pos" type="number" min="1" required></label><section><button type="button" id="del">移除</button><button type="button" id="cancel">取消</button><button>保存</button></section></form><output id="editNotice"></output></dialog>
+<dialog id="groupDialog"><form id="groupForm">
+<h3 id="groupTitle">新建分组</h3><label>分组名称<input required maxlength="32" id="groupName"></label>
+<label>自定义分组顺序<input required type="number" min="1" id="groupPos"></label>
+<output id="groupNote" role="status"></output>
+<section><button type="button" id="dropGroup">解散</button><button type="button" id="cancelGroup">取消</button><button id="saveGroup">保存</button></section>
+</form></dialog>
 <dialog id="account"><h3><img class="brand" src="./icons/vector-64.png" alt=""> INERTIA　账号与同步</h3>
 <form id="signin"><p>使用 ACADEMY 同一邮箱和密码。共用设备请取消保持登录。</p><label>邮箱<input id="email" autocomplete="username" type="email" required></label><label>密码<input id="pass" type="password" autocomplete="current-password" required></label><label><input type="checkbox" id="remember" checked> 在此设备保持登录</label><button>登录</button></form>
 <div id="online"><p>入口与个人资料分开保存。退出后恢复本机入口。</p><button id="upload">将当前入口上传至云端</button><button id="reload">检查云端</button><button id="logout">退出登录</button></div><output id="feedback"></output><button id="closeAccount">关闭</button></dialog>
@@ -141,14 +148,63 @@ const $=s=>document.querySelector(s), icons=["https://inertia77.github.io/TaskRi
 let list=['TaskRing','GUCC','OIKOS','VITALIS','ACADEMY'].map((name,id)=>({name,id,url:root+name+'/',group:0}))
 for(const [name,host] of Object.entries({ChatGPT:'chatgpt.com',Notion:'www.notion.so',Calendar:'calendar.google.com',Drive:'drive.google.com',GitHub:'github.com',Supabase:'supabase.com/dashboard'}))list.push({name,url:'https://'+host+'/',group:1})
 function valid(url){try{let v=new URL(url);return v.protocol==='https:'&&!v.username&&!v.password}catch{return false}}
-try{let saved=JSON.parse(localStorage.getItem(key));if(Array.isArray(saved)&&saved.every(x=>valid(x.url)&&typeof x.name==='string'&&[0,1].includes(x.group)))list=saved}catch{}
+const isFolder=x=>x?.kind==='folder',folders=xs=>xs.filter(isFolder),entries=xs=>xs.filter(x=>!isFolder(x))
+const builtins=['应用中心','常用工具']
+function validList(xs){
+ if(!Array.isArray(xs)||xs.length>500)return false
+ const ids=new Set([0,1]),names=new Set(builtins)
+ for(const f of folders(xs)){
+  if(typeof f.id!=='string'||!/^g-[a-f0-9-]{36}$/.test(f.id)||ids.has(f.id)||typeof f.name!=='string'||!f.name.trim()||f.name.length>32||names.has(f.name.trim().toLowerCase()))return false
+  ids.add(f.id);names.add(f.name.trim().toLowerCase())
+ }
+ return entries(xs).every(x=>x&&typeof x.url==='string'&&valid(x.url)&&typeof x.name==='string'&&ids.has(x.group))
+}
+const gd=$('#groupDialog')
+let activeFolder
+function editGroup(f){
+ activeFolder=f
+ $('#groupTitle').textContent=f?'编辑分组':'新建分组'
+ $('#groupName').value=f?.name||''
+ $('#groupPos').max=folders(list).length+(f?0:1)
+ $('#groupPos').value=f?folders(list).indexOf(f)+1:folders(list).length+1
+ $('#dropGroup').hidden=!f;$('#groupNote').textContent=''
+ gd.showModal()
+}
+$('#newGroup').onclick=()=>editGroup()
+$('#cancelGroup').onclick=()=>gd.close()
+$('#dropGroup').onclick=()=>{
+ if(!activeFolder||busy||!confirm('解散此分组？所有入口将移到常用工具。'))return
+ save(list.filter(x=>x!==activeFolder).map(x=>x.group===activeFolder.id?{...x,group:1}:x))
+}
+$('#groupForm').onsubmit=e=>{
+ e.preventDefault()
+ const name=$('#groupName').value.trim(),groups=folders(list).filter(f=>f!==activeFolder)
+ if(!name||builtins.includes(name)||groups.some(f=>f.name.toLowerCase()===name.toLowerCase()))return $('#groupNote').textContent='请输入未使用的分组名称。'
+ groups.splice(+$('#groupPos').value-1,0,{kind:'folder',name,id:activeFolder?.id||'g-'+crypto.randomUUID()})
+ save([...groups,...entries(list)])
+}
+try{let saved=JSON.parse(localStorage.getItem(key));if(validList(saved))list=saved}catch{}
 let editing=false,current
 const d=$('dialog'),q=$('#q')
 function render(){
 $('article').replaceChildren();$('nav').replaceChildren()
-for(let x of list){
+const groups=folders(list),blocks=new Map(),host=$('#customGroups')
+host.replaceChildren();$('#groupTools').hidden=!editing
+for(const f of groups){
+ const box=document.createElement('div'),head=document.createElement('section'),title=document.createElement('h3'),grid=document.createElement('nav')
+ title.textContent=f.name;head.append(title)
+ if(editing){
+  const actions=document.createElement('div');actions.className='actions'
+  for(const [label,fn] of [['编辑分组',()=>editGroup(f)],['＋ 添加',()=>edit(null,f.id)]]){
+   const btn=document.createElement('button');btn.textContent=label;btn.onclick=fn;actions.append(btn)
+  }
+  head.append(actions)
+ }
+ box.append(head,grid);host.append(box);blocks.set(f.id,grid)
+}
+for(let x of entries(list)){
 let sub=['任务管理','游戏与创作','个人经济','身体与训练','双轨学习'][x.id]||''
-if(!(x.name+sub).toLowerCase().includes(q.value.trim().toLowerCase()))continue
+if(!(x.name+sub+(groups.find(f=>f.id===x.group)?.name||"")).toLowerCase().includes(q.value.trim().toLowerCase()))continue
 let a=document.createElement('a')
 a.style.setProperty('--t',['#31537966','#177d8b52','#91734155','#66842244','#7866bb55'][x.id]||'#35435a44')
 if(editing){a.href='#';a.onclick=e=>{e.preventDefault();edit(x)}}else{a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'}
@@ -157,18 +213,29 @@ let fallback=()=>{let m=document.createElement('em');m.textContent=x.name[0];ret
 if(icons[x.id]){let im=new Image();im.alt='';im.onerror=()=>im.replaceWith(fallback());im.src=icons[x.id];a.append(im)}else a.append(fallback())}
 let b=document.createElement('b');b.textContent=x.name;a.append(b)
 if(!x.group){let s=document.createElement('small');s.textContent=sub||new URL(x.url).hostname;a.append(s)}
-$(x.group?'nav':'article').append(a)}
+;(blocks.get(x.group)||$(x.group?'nav':'article')).append(a)}
+for(const grid of blocks.values())grid.parentElement.hidden=!!q.value.trim()&&!grid.childElementCount
 $('#manage').textContent=editing?'完成管理':'管理入口'
-$('#msg').textContent=!$('#portal a')?'没有匹配的入口':editing?'点击入口即可编辑、排序或移除。':''}
-function edit(x){$("#editNotice").textContent="";current=x;$('#n').value=x?.name||'';$('#u').value=x?.url||'';$('#g').selectedIndex=x?.group||0;$('#pos').value=x?list.filter(y=>y.group===x.group).indexOf(x)+1:list.length+1;$('#del').hidden=!x;d.showModal()}
-function save(next){if(busy){$("#editNotice").textContent="请等待同步结束再保存";return}if(rev)return push(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{return alert('浏览器无法保存，请允许本地存储。')}list=next;d.close();q.value='';render()}
-$('form').onsubmit=e=>{e.preventDefault();let name=$('#n').value.trim(),url=$('#u').value,group=$('#g').selectedIndex
+$('#msg').textContent=!$('#portal a')?'没有匹配的入口':editing?'点击入口可编辑、移动或排序。':''}
+function edit(x,group=0){
+ $('#editNotice').textContent='';current=x
+ $('#n').value=x?.name||'';$('#u').value=x?.url||''
+ const sel=$('#g')
+ sel.replaceChildren(...builtins.map((v,i)=>new Option(v,i)),...folders(list).map(f=>new Option(f.name,f.id)))
+ sel.value=x?.group??group
+ sel.onchange=()=>{$('#pos').value=list.filter(y=>y!==current&&String(y.group)===sel.value).length+1}
+ sel.onchange()
+ if(x)$('#pos').value=list.filter(y=>y.group===x.group).indexOf(x)+1
+ $('#del').hidden=!x;d.showModal()
+}
+function save(next){if(!validList(next)||new Blob([JSON.stringify(next)]).size>220000)return alert("无法保存，请检查配置或减少入口数量。");if(busy){$("#editNotice").textContent="请等待同步结束再保存";return}if(rev)return push(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{return alert('浏览器无法保存，请允许本地存储。')}list=next;gd.close();d.close();q.value='';render()}
+$('form').onsubmit=e=>{e.preventDefault();let name=$('#n').value.trim(),url=$('#u').value,group=$('#g').selectedIndex<2?$('#g').selectedIndex:$('#g').value
 if(!name||!valid(url))return alert('请填写名称及不含账号密码的 HTTPS 地址')
 let rest=list.filter(y=>y!==current),same=rest.filter(y=>y.group===group)
 same.splice(+$('#pos').value-1,0,{...current,name,url,group});save([...same,...rest.filter(y=>y.group!==group)])}
 $('#del').onclick=()=>{if(confirm('仅移除此入口？'))save(list.filter(y=>y!==current))}
 $('#cancel').onclick=()=>d.close();$('#add').onclick=()=>edit();$('#manage').onclick=()=>{editing=!editing;q.value='';render()};q.oninput=render
-document.onkeydown=e=>{if(location.hash==="#ai"||location.hash==="#library"||d.open||account.open||care.open||e.isComposing)return;if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Enter'&&document.activeElement===q)$('#portal a')?.click()}
+document.onkeydown=e=>{if(location.hash==="#ai"||location.hash==="#library"||d.open||gd.open||account.open||care.open||e.isComposing)return;if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Enter'&&document.activeElement===q)$('#portal a')?.click()}
 function tick(){$('time').textContent=new Date().toLocaleString('zh-CN',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' JST'}tick();setInterval(tick,10000);render()
 const account=$('#account'), note=$('#notice'), authKey='iap.auth.v1'
 const originURL='https://tmktgfhynunrmftlgmnl.supabase.co', apiKey='sb_publishable_iWdF6XT9XuPsmZANPYGZSw_NihW3l_X'
@@ -199,7 +266,7 @@ async function authorize(creds){
  })
 }
 function status(t){
- note.textContent=t;$('#feedback').textContent=t;$('#editNotice').textContent=t;$('#mode').textContent=rev?'云端配置':'本机配置'
+ $("#groupNote").textContent=t;note.textContent=t;$('#feedback').textContent=t;$('#editNotice').textContent=t;$('#mode').textContent=rev?'云端配置':'本机配置'
  $('#signin').hidden=!!user;$('#online').hidden=!user
  $('#upload').hidden=!loaded||!!rev
  $('#reload').textContent=rev?'重新载入云端':'检查云端'
@@ -218,8 +285,8 @@ async function sync(creds){
  if(readSession()?.id!==user)throw Error('请刷新后重试。')
  if(!rows.length){loaded=true;return status('云端还没有配置。打开同步设置可上传本机入口。')}
  let x=rows[0]
- if(!x.links.every(y=>y&&valid(y.url)&&typeof y.name==='string'&&[0,1].includes(y.group)))throw Error('云端数据格式异常，已保留当前入口。')
- if(d.open&&rev!==x.revision)return status('云端有更新，请关闭编辑后重新载入。')
+ if(!validList(x.links))throw Error('云端数据格式异常，已保留当前入口。')
+ if((gd.open||d.open)&&rev!==x.revision)return status('云端有更新，请关闭编辑后重新载入。')
  loaded=true;rev=x.revision;list=x.links;render();status('已同步 · 本机原配置单独保留')
 }
 function push(next){
@@ -227,7 +294,7 @@ function push(next){
  let s=await authorize()
  let rows=await request(table+(rev?'&revision=eq.'+rev:''),rev?{links:next,revision:crypto.randomUUID()}:{links:next},s.token,rev?'PATCH':'POST')
  if(!rows.length)throw Error('另一台设备已修改入口。本次未保存，请重新载入云端。')
- rev=rows[0].revision;list=next;d.close();q.value='';render();status('已保存到云端')
+ rev=rows[0].revision;list=next;gd.close();d.close();q.value='';render();status('已保存到云端')
  })
 }
 $('#accountBtn').onclick=()=>account.showModal()
@@ -237,7 +304,7 @@ $('#upload').onclick=()=>push(list)
 $('#reload').onclick=()=>work(()=>sync())
 $('#logout').onclick=()=>{if(busy)return;let s=readSession();if(sessionStorage.getItem(authKey))sessionStorage.removeItem(authKey);else localStorage.removeItem(authKey);if(s)fetch(originURL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:apiKey,Authorization:'Bearer '+s.token},keepalive:true}).catch(()=>{});location.reload()}
 window.addEventListener('storage',e=>{if(e.key===authKey&&readSession()?.id!==user)location.reload()})
-window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&rev&&!d.open&&!account.open&&!editing)work(()=>sync())})
+window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&rev&&!gd.open&&!d.open&&!account.open&&!editing)work(()=>sync())})
 status('');if(readSession()){user=readSession().id;work(()=>sync())}
 const lib=$('#library'),editor=$('#editor'),filter=$('#category'),search=$('#findRef'),info=$('#libState')
 const libraryPath='/rest/v1/iap_library?select=entries,revision'
@@ -425,9 +492,9 @@ const care=$('#care'),picker=$('#pickFile'),report=$('#careInfo')
 $('#careBtn').onclick=()=>{report.textContent='';care.showModal()}
 $('#careClose').onclick=()=>care.close()
 $('#downloadLinks').onclick=()=>{
- const links=list.map(({name,url,group,id})=>({name,url,group,id}))
+ const links=entries(list).map(({name,url,group,id})=>({name,url,group,id}))
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({type:'iap-links-v1',links})],{type:'application/json'}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(folders(list).length?{type:'iap-links-v2',links,groups:folders(list).map(({id,name})=>({kind:'folder',id,name}))}:{type:'iap-links-v1',links})],{type:'application/json'}))
  a.download='IAP-links-'+new Date().toISOString().slice(0,10)+'.json';a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
@@ -437,21 +504,28 @@ picker.onchange=async()=>{
  try{
   if(file.size>300000)throw Error()
   const doc=JSON.parse(await file.text())
-  if(doc.type!=='iap-links-v1'||!Array.isArray(doc.links)||doc.links.length>500)throw Error()
-  const next=list.slice(),seen=new Set(list.map(x=>new URL(x.url).href))
+  const groups=doc.type==='iap-links-v2'?doc.groups:[]
+  if(!['iap-links-v1','iap-links-v2'].includes(doc.type)||!Array.isArray(groups)||!groups.every(isFolder)||!Array.isArray(doc.links)||doc.links.some(isFolder)||!validList([...groups,...doc.links]))throw Error()
+  const next=list.slice(),seen=new Set(entries(list).map(x=>new URL(x.url).href)),mapping=new Map([[0,0],[1,1]])
+  for(const f of groups){
+   const name=f.name.trim(),existing=folders(next).find(y=>y.name.toLowerCase()===name.toLowerCase())
+   const id=existing?.id||'g-'+crypto.randomUUID()
+   mapping.set(f.id,id)
+   if(!existing)next.push({kind:'folder',id,name})
+  }
   for(const x of doc.links){
-   if(!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>32||typeof x.url!=='string'||x.url.length>2048||!valid(x.url)||![0,1].includes(x.group))throw Error()
+   if(!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>32||typeof x.url!=='string'||x.url.length>2048||!valid(x.url)||!mapping.has(x.group))throw Error()
    const url=new URL(x.url).href
    if(seen.has(url))continue
    seen.add(url)
    const id=['TaskRing','GUCC','OIKOS','VITALIS','ACADEMY'].findIndex(name=>url===root+name+'/')
-   next.push({name:x.name.trim(),url,group:x.group,...(id<0?{}:{id})})
+   next.push({name:x.name.trim(),url,group:mapping.get(x.group),...(id<0?{}:{id})})
   }
   if(next.length>500||new Blob([JSON.stringify(next)]).size>220000)throw Error()
-  const count=next.length-list.length
-  if(!count){report.textContent='这些网址都在当前列表中。';return}
+  const count=entries(next).length-entries(list).length,added=folders(next).length-folders(list).length
+  if(!count&&!added){report.textContent='这些网址都在当前列表中。';return}
   if(busy||user&&!loaded){report.textContent='请先完成同步。';return}
-  if(!care.open||!confirm('向'+(rev?'云端':'本机')+'添加 '+count+' 个新入口？已有入口保持不变。仅合并可信文件。'))return
+  if(!care.open||!confirm('向'+(rev?'云端':'本机')+'添加 '+count+' 个新入口和 '+added+' 个新分组？已有入口保持不变。仅合并可信文件。'))return
   care.close();save(next)
  }catch{report.textContent='无法合并，请核对文件格式、大小和 HTTPS 网址。'}
 }
