@@ -98,7 +98,7 @@ let b=document.createElement('b');b.textContent=x.name;a.append(b)
 if(!x.group){let s=document.createElement('small');s.textContent=sub||new URL(x.url).hostname;a.append(s)}
 $(x.group?'nav':'article').append(a)}
 $('#manage').textContent=editing?'完成管理':'管理入口'
-$('#msg').textContent=!$('a')?'没有匹配的入口':editing?'点击入口即可编辑、排序或移除。':''}
+$('#msg').textContent=!$('#portal a')?'没有匹配的入口':editing?'点击入口即可编辑、排序或移除。':''}
 function edit(x){$("#editNotice").textContent="";current=x;$('#n').value=x?.name||'';$('#u').value=x?.url||'';$('#g').selectedIndex=x?.group||0;$('#pos').value=x?list.filter(y=>y.group===x.group).indexOf(x)+1:list.length+1;$('#del').hidden=!x;d.showModal()}
 function save(next){if(busy){$("#editNotice").textContent="请等待同步结束再保存";return}if(rev)return push(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{return alert('浏览器无法保存，请允许本地存储。')}list=next;d.close();q.value='';render()}
 $('form').onsubmit=e=>{e.preventDefault();let name=$('#n').value.trim(),url=$('#u').value,group=$('#g').selectedIndex
@@ -107,7 +107,7 @@ let rest=list.filter(y=>y!==current),same=rest.filter(y=>y.group===group)
 same.splice(+$('#pos').value-1,0,{...current,name,url,group});save([...same,...rest.filter(y=>y.group!==group)])}
 $('#del').onclick=()=>{if(confirm('仅移除此入口？'))save(list.filter(y=>y!==current))}
 $('#cancel').onclick=()=>d.close();$('#add').onclick=()=>edit();$('#manage').onclick=()=>{editing=!editing;q.value='';render()};q.oninput=render
-document.onkeydown=e=>{if(location.hash==="#ai"||location.hash==="#library"||d.open||account.open||e.isComposing)return;if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Enter'&&document.activeElement===q)$('a')?.click()}
+document.onkeydown=e=>{if(location.hash==="#ai"||location.hash==="#library"||d.open||account.open||e.isComposing)return;if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Enter'&&document.activeElement===q)$('#portal a')?.click()}
 function tick(){$('time').textContent=new Date().toLocaleString('zh-CN',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' JST'}tick();setInterval(tick,10000);render()
 const account=$('#account'), note=$('#notice'), authKey='iap.auth.v1'
 const originURL='https://tmktgfhynunrmftlgmnl.supabase.co', apiKey='sb_publishable_iWdF6XT9XuPsmZANPYGZSw_NihW3l_X'

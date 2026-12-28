@@ -19,15 +19,15 @@ jobs:
               const p=await b.newPage({viewport:{width,height:844}});
               await p.route('https://**',r=>r.abort());
               await p.goto('file://'+process.cwd()+'/index.html');
-              assert.equal(await p.locator('a[target=_blank]').count(),11);
+              assert.equal(await p.locator('#portal a[target=_blank]').count(),11);
               assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
               await p.fill('#q','学习');
-              assert.equal(await p.locator('a').count(),1);
-              await Promise.all([p.waitForEvent('popup'),p.click('a')]);
+              assert.equal(await p.locator('#portal a').count(),1);
+              await Promise.all([p.waitForEvent('popup'),p.click('#portal a')]);
               await p.click('#add');await p.fill('#n','Test');await p.fill('#u','https://example.org');await p.fill('#pos','1');await p.click('dialog[open] form button:last-child');
-              await p.reload();assert.equal(await p.locator('a b').first().innerText(),'Test');
-              await p.click('#manage');await p.locator('a').first().click();p.on('dialog',d=>d.accept());await p.click('#del');await p.reload();
-              assert.equal(await p.locator('a').count(),11);
+              await p.reload();assert.equal(await p.locator('#portal a b').first().innerText(),'Test');
+              await p.click('#manage');await p.locator('#portal a').first().click();p.on('dialog',d=>d.accept());await p.click('#del');await p.reload();
+              assert.equal(await p.locator('#portal a').count(),11);
             }
             const p=await b.newPage();
             p.setDefaultTimeout(5000);
@@ -59,7 +59,7 @@ jobs:
             await p.reload();await p.waitForSelector('#mode:text("云端配置")');
             await p.click('#add');await p.fill('#n','Conflict');await p.fill('#u','https://example.org');await p.click('dialog[open] form button:last-child');
             await p.waitForSelector('#editNotice:text("另一台设备")');
-            assert.equal(await p.locator('a').count(),11);
+            assert.equal(await p.locator('#portal a').count(),11);
             await p.click('#cancel');await p.setViewportSize({width:375,height:812});
             await p.click('#libraryButton');await p.waitForSelector('#results a');
             assert.equal(await p.locator('#results a').count(),1);
@@ -75,7 +75,7 @@ jobs:
             await p.click('#results button');p.on('dialog',d=>d.accept());await p.click('#removeRef');await p.waitForSelector('#editor',{state:'hidden'});
             assert.equal(library[0].entries.length,0);
             await p.click('#aiButton');await p.waitForSelector('#aiText:text("Sample prompt")');
-            assert.equal(await p.innerText('#openChat'),'打开 ChatGPT');
+            assert.equal(await p.textContent('#openChat'),'打开 ChatGPT');
             await p.click('#copy');await p.click('#aiEdit');await p.fill('#prompt','Updated prompt');
             await p.fill('#chat','https://example.org/');await p.click('#aiForm button:last-child');
             await p.waitForSelector('#aiError:text("请填写")');
