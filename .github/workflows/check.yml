@@ -15,12 +15,20 @@ jobs:
           const assert=require('node:assert/strict');
           (async()=>{
             const b=await require('playwright-core').chromium.launch({channel:'chrome'});
-            for(const width of [375,1440]){
+            for(const width of [320,375,768,1440]){
               const p=await b.newPage({viewport:{width,height:844}});
               await p.route('https://**',r=>r.abort());
               await p.goto('file://'+process.cwd()+'/index.html');
               assert.equal(await p.locator('#portal a[target=_blank]').count(),11);
               assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+              await p.click('#manage');
+              for(const [id,view] of [['libraryButton','library'],['aiButton','ai'],['homeButton','portal']]){
+                await p.click('#'+id);
+                await p.waitForSelector('#'+id+'[aria-current=page]');
+                assert(await p.isVisible('#'+view));
+                assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+              }
+              assert.equal(await p.locator('#portal a[target=_blank]').count(),11);
               await p.click('#careBtn');
               const [download]=await Promise.all([p.waitForEvent('download'),p.click('#downloadLinks')]);
               const doc=JSON.parse(require('fs').readFileSync(await download.path(),'utf8'));
