@@ -1,0 +1,34 @@
+name: Portal checks
+on: push
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --ignore-scripts --no-save playwright-core@1.55.0
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await require('playwright-core').chromium.launch({channel:'chrome'});
+            for(const width of [375,1440]){
+              const p=await b.newPage({viewport:{width,height:844}});
+              await p.route('https://**',r=>r.abort());
+              await p.goto('file://'+process.cwd()+'/index.html');
+              assert.equal(await p.locator('a[target=_blank]').count(),11);
+              assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+              await p.fill('#q','学习');
+              assert.equal(await p.locator('a').count(),1);
+              await Promise.all([p.waitForEvent('popup'),p.click('a')]);
+              await p.click('#add');await p.fill('#n','Test');await p.fill('#u','https://example.org');await p.fill('#pos','1');await p.click('form button:last-child');
+              await p.reload();assert.equal(await p.locator('a b').first().innerText(),'Test');
+              await p.click('#manage');await p.locator('a').first().click();p.on('dialog',d=>d.accept());await p.click('#del');await p.reload();
+              assert.equal(await p.locator('a').count(),11);
+            }
+            await b.close();
+          })().catch(e=>{console.error(e);process.exit(1)})
+          JS
