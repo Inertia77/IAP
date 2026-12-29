@@ -383,20 +383,26 @@ async function request(path,body,token,method=body?'POST':'GET'){
  if(!res.ok)throw Error(res.status===409?'配置已变化，请重新载入云端。':res.status===401?'登录已失效，请重新登录。':path.includes('grant_type=password')?'登录失败，请检查邮箱和密码。':path.includes('refresh_token')?'无法续期，请重试或重新登录。':'云端操作失败，未确认保存。')
  return res.status===204?null:res.json()
 }
+let authQueue=Promise.resolve()
 async function authorize(creds){
- return navigator.locks.request(authKey,async()=>{
+ const refresh=async()=>{
  let s=readSession()
  if(!creds&&(!s||user&&user!==s.id))throw Error('账号发生变化，请刷新。')
  if(!creds&&s.until>Date.now()+60000)return s
  let a=await request('/auth/v1/token?grant_type='+(creds?'password':'refresh_token'),creds||{refresh_token:s.refresh})
  if(readSession()?.refresh!==s?.refresh)throw Error('账号发生变化，请刷新。')
+ if(!a?.user?.id||!a.access_token||!a.refresh_token||!(a.expires_in>0)||(!creds&&s.id!==a.user.id))throw Error('会话响应无效，请重试。')
  s={id:a.user.id,token:a.access_token,refresh:a.refresh_token,until:Date.now()+1000*a.expires_in}
  const persistent=creds?$('#remember').checked:!sessionStorage.getItem(authKey)
  const target=persistent?localStorage:sessionStorage
  target.setItem(authKey,JSON.stringify(s))
  if(creds)(persistent?sessionStorage:localStorage).removeItem(authKey)
  return s
- })
+ }
+ if(navigator.locks?.request)return navigator.locks.request(authKey,refresh)
+ const pending=authQueue.then(refresh)
+ authQueue=pending.then(()=>{},()=>{})
+ return pending
 }
 function status(t){
  overview()
