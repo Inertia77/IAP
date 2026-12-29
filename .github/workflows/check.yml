@@ -169,8 +169,10 @@ jobs:
             assert(await p.isHidden('#launchAI'));assert.equal(await p.textContent('#bindAI'),'更换 Chat');assert(await p.isDisabled('#copy'));assert(await p.isHidden('#openChat'));
             assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             await p.close();
+            await context.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));
             const start='file://'+process.cwd()+'/index.html';
             const fresh=await context.newPage();fresh.setDefaultTimeout(7000);await fresh.goto(start);
+            if(await fresh.evaluate(()=>!!navigator.locks))throw Error('Web Locks fallback not exercised');
             await fresh.click('#accountBtn');await fresh.waitForSelector('#signin');
             await fresh.fill('#email','test@example.org');await fresh.fill('#pass','fake');await fresh.click('#signin button');
             await fresh.waitForSelector('#feedback:text("已同步")');
