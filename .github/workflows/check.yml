@@ -59,7 +59,9 @@ jobs:
               assert.deepEqual(await p.locator('#customGroups h3').allTextContents(),['Projects','Reading']);
               await p.locator('#customGroups button').first().click();await p.fill('#groupName','Research');await p.click('#saveGroup');
               await p.locator('article a').first().click();await p.selectOption('#g',{label:'Research'});
-              await p.click('dialog[open] form button:last-child');await p.reload();
+              await p.click('dialog[open] form button:last-child');
+              await p.waitForSelector('#customGroups a b',{state:'attached',timeout:5000});
+              assert.equal(await p.innerText('#customGroups a b'),'TaskRing');await p.reload();
               assert.equal(await p.innerText('#customGroups a b'),'TaskRing');
               await p.click('#careBtn');
               const [backup]=await Promise.all([p.waitForEvent('download'),p.click('#downloadLinks')]);
