@@ -8,7 +8,7 @@
 @media(max-width:900px){article{grid-template-columns:repeat(3,1fr)}}@media(max-width:600px){article{grid-template-columns:repeat(2,1fr);gap:9px}a{padding:15px 12px}img,em{width:43px;height:43px;margin-bottom:15px}section{margin:25px 0 16px}b{font-size:16px}time{font-size:12px}footer{margin-top:30px}header{padding:15px 0}strong{font-size:13px}}
 </style>
 <header><strong><img class="brand" src="./icons/gate-64.png" alt="">INERTIA</strong><div class="tabs" role="navigation" aria-label="主导航"><button id="homeButton">应用中心</button><button id="libraryButton">资料库</button><button id="aiButton">AI 协作</button></div><time></time><div class="identity"><span id="mode" title="入口配置位置"></span><button id="accountBtn">账号登录</button></div></header><p id="netNote" role="status" hidden>当前离线 · 可查看本机入口，访问网站和云端内容需要联网。</p><div id="portal">
-<section><h1>应用中心</h1><input id="q" type="search" placeholder="搜索应用、网站、资料、工作流   /" aria-label="全局搜索" aria-controls="quickResults"></section>
+<section><h1>应用中心</h1><input id="q" type="search" placeholder="搜应用、网站、资料、工作流" aria-label="全局搜索" aria-keyshortcuts="/" title="按 / 聚焦搜索" aria-controls="quickResults"></section>
 <p id="quickHint" role="status"></p><article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><div id="groupTools" hidden><button id="newGroup">＋ 新建分组</button></div><nav></nav><div id="customGroups"></div><div id="quickResults"></div>
 <style>
 #quickHint:empty{display:none}
@@ -55,7 +55,7 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 </style>
 <main id="library" hidden>
 <section><h1>统一资料库</h1><button id="refreshLib">刷新</button><button id="newRef" disabled>＋ 新建资料</button></section>
-<section><input type="search" id="findRef" aria-label="搜索资料" placeholder="搜索标题、备注、分组或网址"><select id="category" aria-label="资料分组"><option value="">全部分组</option></select><select id="source" aria-label="资料来源"><option value="">全部来源</option><option>自建资料</option><option>生态资料</option></select></section>
+<section><input type="search" id="findRef" aria-label="搜索资料" placeholder="搜标题、备注或网址"><select id="category" aria-label="资料分组"><option value="">全部分组</option></select><select id="source" aria-label="资料来源"><option value="">全部来源</option><option>自建资料</option><option>生态资料</option></select></section>
 <div id="libTools"><select id="markView" aria-label="收藏与置顶"><option value="0">全部资料</option><option value="1">我的收藏</option><option value="2">已置顶</option></select>
 <button id="renameCat" disabled>自建分组改名</button><button id="resetLib">清除筛选</button></div>
 <style>
@@ -92,7 +92,7 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 </style>
 <main id="ai" hidden>
 <section><h1>AI 协作</h1><button id="aiReload">刷新</button><button id="aiAdd" disabled>＋ 新建工作流</button></section>
-<section><input type="search" id="aiQ" placeholder="搜索工作流或 Prompt" aria-label="搜索工作流"><select id="aiFilter" aria-label="工作流状态"><option value="on">启用中</option><option value="off">已停用</option><option value="all">全部</option></select></section>
+<section><input type="search" id="aiQ" placeholder="搜工作流或提示词" aria-label="搜索工作流"><select id="aiFilter" aria-label="工作流状态"><option value="on">启用中</option><option value="off">已停用</option><option value="all">全部</option></select></section>
 <div class="aiTools">
 <select id="domainAI" aria-label="工作流分类"><option value="">全部分类</option></select>
 <select id="chatState" aria-label="对话关联"><option value="">全部关联状态</option><option value="bound">专属 Chat</option><option value="pending">待关联</option></select>
@@ -164,7 +164,7 @@ header{gap:14px 0;padding:16px 0;border:0}
 .tabs{order:3;width:100%}.tabs button{flex:1;padding:9px 2px}
 .identity{gap:8px}#accountBtn{padding:8px;font-size:13px}
 #portal>section{margin:18px 0 14px}
-#portal>section:first-child{display:grid;gap:14px}#q{width:100%;max-width:none}
+#portal>section:first-child{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}#q{width:100%;max-width:none}
 nav{grid-template-columns:repeat(2,minmax(0,1fr))}
 .actions button{padding:9px 8px;font-size:13px}
 article img,article em{margin-bottom:14px}
@@ -179,7 +179,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 dialog{max-height:88dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 @media(max-width:790px){
  input:not([type=checkbox]),textarea,select,#libTools select{font-size:16px;min-width:0}
- button,nav a,#libTools button,#results .refActions button,.tabs button{min-height:44px}
+ button,nav a,#libTools button,#results .refActions button,.tabs button,#accountBtn,.actions button{min-height:44px}
  #aiLayout,#aiList,#detail,#library section>*{min-width:0}
  #aiList{max-height:27dvh}
  dialog{padding:16px}
@@ -443,7 +443,16 @@ function push(next){
  rev=rows[0].revision;list=next;gd.close();d.close();q.value='';render();status('已保存到云端')
  })
 }
-$('#accountBtn').onclick=()=>{overview();account.showModal()}
+function openAccount(){overview();account.showModal()}
+$('#accountBtn').onclick=openAccount
+function signInPrompt(target,subject){
+ if(target.querySelector("button"))return
+ const action=document.createElement('button')
+ action.type='button'
+ action.textContent='账号登录'
+ action.onclick=openAccount
+ target.replaceChildren(action,'　登录后查看'+subject)
+}
 $('#toCare').onclick=()=>{account.close();$('#careBtn').click()}
 account.addEventListener('close',()=>{if(!$('#portal').hidden){clearQuick();render()}})
 $('#closeAccount').onclick=()=>account.close()
@@ -536,7 +545,7 @@ function showRefs(reset=false){
 async function readRefs(){
  if(writing||editor.open)return
  const id=++seq;renameCat.disabled=true;ready=false;$('#newRef').disabled=true;$('#results').replaceChildren()
- if(!user){info.textContent='请先点击右上角「账号登录」，查看个人资料。';return}
+ if(!user){signInPrompt(info,'个人资料');return}
  info.textContent='正在读取个人资料…'
  try{
   const s=await authorize()
@@ -650,7 +659,7 @@ async function readAI(){
  if(saving||ad.open)return
  const n=++aiSeq,id=selected?.id
  $('#aiAdd').disabled=true;$('#aiList').replaceChildren();$('#detail').hidden=true
- if(!user){as.textContent='请点击账号登录，查看个人工作流。';return}
+ if(!user){signInPrompt(as,'个人工作流');return}
  as.textContent='正在读取工作流…'
  try{
   const s=await authorize(),data=await request('/rest/v1/rpc/iap_ai_list',{},s.token)
