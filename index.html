@@ -1,13 +1,13 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>IAP · INERTIA</title>
 <link rel="manifest" href="./iap.webmanifest">
-<link rel="icon" sizes="16x16" href="./icons/vector-16.png">
-<link rel="icon" sizes="32x32" href="./icons/vector-32.png">
-<link rel="apple-touch-icon" href="./icons/vector-180.png">
+<link rel="icon" sizes="16x16" href="./icons/gate-16.png">
+<link rel="icon" sizes="32x32" href="./icons/gate-32.png">
+<link rel="apple-touch-icon" href="./icons/gate-180.png">
 <style>
 *{box-sizing:border-box}body{margin:auto;width:min(1120px,91%);background:radial-gradient(ellipse at top right,#232e40,transparent 65%),#10141c;color:#f3f4fa;font:15px system-ui;min-height:100vh}header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}header,footer{padding:24px 0;border-bottom:1px solid #ffffff21}strong{letter-spacing:3px}i{color:#d9dfe9;font:bold italic 25px Arial;margin-right:10px}time,small,footer,p{color:#aab6c9}h1{font-size:clamp(27px,4vw,44px);letter-spacing:2px;margin:0}section{margin:7vh 0 23px}input,button,select{background:#222b39;color:inherit;border:1px solid #ffffff26;border-radius:10px;padding:11px;font:inherit;max-width:100%}button{cursor:pointer}input{width:100%}#q{width:42%}article{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}a{position:relative;display:block;text-decoration:none;color:inherit;background:linear-gradient(135deg,var(--t),transparent 84%),#181e29;border:1px solid #ffffff1f;padding:24px 18px;border-radius:20px;overflow-wrap:anywhere;transition:.18s}a:hover,button:hover{border-color:#d9dfe9;transform:translateY(-2px)}a:after{content:"↗";position:absolute;right:14px;top:12px;color:#bbc6d4}img,em{display:grid;place-items:center;background:#101726;width:56px;height:56px;border-radius:15px;font:26px Georgia;margin-bottom:34px}b{font-size:19px}small{display:block;margin-top:6px;font-size:14px}nav{display:flex;gap:10px;flex-wrap:wrap}nav a{padding:14px 42px 14px 16px;border-radius:12px}nav b{font-size:14px}footer{border-top:1px solid #ffffff21;border-bottom:none;margin-top:8vh;font-size:13px}dialog{width:min(440px,93%);background:#171e2a;color:white;border:1px solid #465365;border-radius:18px;padding:24px}dialog::backdrop{background:#030711bf}label{display:block;margin-bottom:14px}form section{margin:14px 0 0;flex-wrap:wrap}form button:last-child{background:#d9dfe9;color:#171e2a}
 @media(max-width:900px){article{grid-template-columns:repeat(3,1fr)}}@media(max-width:600px){article{grid-template-columns:repeat(2,1fr);gap:9px}a{padding:15px 12px}img,em{width:43px;height:43px;margin-bottom:15px}section{margin:25px 0 16px}b{font-size:16px}time{font-size:12px}footer{margin-top:30px}header{padding:15px 0}strong{font-size:13px}}
 </style>
-<header><strong><img class="brand" src="./icons/vector-64.png" alt="">INERTIA</strong><div class="tabs" role="navigation" aria-label="主导航"><button id="homeButton">应用中心</button><button id="libraryButton">资料库</button><button id="aiButton">AI 协作</button></div><time></time><div class="identity"><span id="mode" title="入口配置位置"></span><button id="accountBtn">账号登录</button></div></header><div id="portal">
+<header><strong><img class="brand" src="./icons/gate-64.png" alt="">INERTIA</strong><div class="tabs" role="navigation" aria-label="主导航"><button id="homeButton">应用中心</button><button id="libraryButton">资料库</button><button id="aiButton">AI 协作</button></div><time></time><div class="identity"><span id="mode" title="入口配置位置"></span><button id="accountBtn">账号登录</button></div></header><div id="portal">
 <section><h1>应用中心</h1><input id="q" type="search" placeholder="搜索应用、网站、资料、工作流   /" aria-label="全局搜索" aria-controls="quickResults"></section>
 <p id="quickHint" role="status"></p><article></article><section><h3>常用工具</h3><div class="actions"><button id="manage">管理入口</button><button id="add">＋ 添加入口</button></div></section><div id="groupTools" hidden><button id="newGroup">＋ 新建分组</button></div><nav></nav><div id="customGroups"></div><div id="quickResults"></div>
 <style>
@@ -31,7 +31,7 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 <output id="groupNote" role="status"></output>
 <section><button type="button" id="dropGroup">解散</button><button type="button" id="cancelGroup">取消</button><button id="saveGroup">保存</button></section>
 </form></dialog>
-<dialog id="account"><h3><img class="brand" src="./icons/vector-64.png" alt=""> INERTIA　账号与同步</h3>
+<dialog id="account"><h3><img class="brand" src="./icons/gate-64.png" alt=""> INERTIA　账号与同步</h3>
 <form id="signin"><p>使用 ACADEMY 同一邮箱和密码。共用设备请取消保持登录。</p><label>邮箱<input id="email" autocomplete="username" type="email" required></label><label>密码<input id="pass" type="password" autocomplete="current-password" required></label><label><input type="checkbox" id="remember" checked> 在此设备保持登录</label><button>登录</button></form>
 <div id="online"><p>入口与个人资料分开保存。退出后恢复本机入口。</p><button id="upload">将当前入口上传至云端</button><button id="reload">检查云端</button><button id="logout">退出登录</button></div><output id="feedback"></output><button id="closeAccount">关闭</button></dialog>
 <style>
