@@ -33,7 +33,9 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 </form></dialog>
 <dialog id="account"><h3><img class="brand" src="./icons/gate-64.png" alt=""> INERTIA　账号与同步</h3>
 <form id="signin"><p>使用 ACADEMY 同一邮箱和密码。共用设备请取消保持登录。</p><label>邮箱<input id="email" autocomplete="username" type="email" required></label><label>密码<input id="pass" type="password" autocomplete="current-password" required></label><label><input type="checkbox" id="remember" checked> 在此设备保持登录</label><button>登录</button></form>
-<div id="online"><p>入口与个人资料分开保存。退出后恢复本机入口。</p><button id="upload">将当前入口上传至云端</button><button id="reload">检查云端</button><button id="logout">退出登录</button></div><output id="feedback"></output><button id="closeAccount">关闭</button></dialog>
+<div id="syncPanel"><strong id="syncSource"></strong><p id="sessionMode"></p><p id="syncTime"></p><p id="syncCount"></p></div>
+<style>#syncPanel{background:#101116;border:1px solid #ffffff24;padding:14px;border-radius:12px;margin:15px 0}#syncPanel strong{letter-spacing:0;color:#f5dda8}#syncPanel p{margin:6px 0 0}#account input[type=checkbox]{width:auto}#care details{border-top:1px solid #ffffff24;padding:12px 0}#care summary{cursor:pointer}#backupCount{color:#f5dda8}</style>
+<div id="online"><p>入口与个人资料分开保存。退出后恢复本机入口。</p><button id="upload">将当前入口上传至云端</button><button id="reload">检查云端</button><button id="logout">退出登录</button></div><button id="toCare">入口备份与应用管理</button><output id="feedback" role="status"></output><button id="closeAccount">关闭</button></dialog>
 <style>
 [hidden]{display:none!important}
 #libraryButton{color:#d9dfe9}header{flex-wrap:wrap}
@@ -108,8 +110,8 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 <label>Prompt 与执行规则<textarea id="prompt" required maxlength="60000"></textarea></label>
 <label>状态　<select id="enabled"><option>启用</option><option>停用</option></select></label>
 <output id="aiError"></output><section><button type="button" id="aiCancel">取消</button><button>保存</button></section></form></dialog>
-<dialog id="care"><h2>数据与维护</h2>
-<p>入口备份只包含当前显示的应用与工具。文件可能含私人网址，请妥善保管。</p>
+<dialog id="care"><h2>数据与维护</h2><p id="backupCount"></p>
+<p>导出全部入口和自定义分组，不受搜索筛选影响。不含账号凭据、资料、收藏或 Prompt。文件可能含私人网址，请妥善保管。合并时保留现有入口，跳过重复网址。</p>
 <button id="downloadLinks">导出入口</button> <button id="pickLinks">合并入口</button>
 <input type="file" id="pickFile" accept=".json,application/json" hidden>
 <output id="careInfo" role="status"></output>
@@ -120,7 +122,7 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 <details><summary>GUCC · 游戏研究与创作</summary><p>角色资料、研究 Chat 和制作模板由 GUCC 管理。通用工作流在 IAP 管理。GUCC 单独登录。</p></details>
 <details><summary>OIKOS · 个人经济</summary><p>手动保存月度记录后查看回读结果。未保存的试算不会随登录恢复。换设备后先核对月份和金额。</p></details>
 <details><summary>VITALIS · 健康与训练</summary><p>换设备或恢复前先导出本机 JSON。上传会替换云端备份，恢复会替换当前记录。保持登录不会自动恢复或开启上传。</p></details>
-<p>各应用分别登录和退出。更新前先保存编辑，联网重新打开应用核对版本和记录。遇到冲突先保留草稿，再刷新查看云端。</p>
+<p>IAP 不读取其他应用的登录状态。各应用分别登录和退出，退出 IAP 不会退出其他应用。更新前先保存编辑，联网重新打开应用核对版本和记录。遇到冲突先保留草稿，再刷新查看云端。</p>
 <button id="careClose">关闭</button></dialog>
 <style>#care{width:min(560px,94%)}#care details{padding:12px 0;border-bottom:1px solid #ffffff24}#care summary{cursor:pointer}#careInfo{margin-top:10px}#remember{width:auto}#care p{line-height:1.65}</style>
 <style>
@@ -254,7 +256,7 @@ function edit(x,group=0){
  if(x)$('#pos').value=list.filter(y=>y.group===x.group).indexOf(x)+1
  $('#del').hidden=!x;d.showModal()
 }
-function save(next){if(!validList(next)||new Blob([JSON.stringify(next)]).size>220000)return alert("无法保存，请检查配置或减少入口数量。");if(busy){$("#editNotice").textContent="请等待同步结束再保存";return}if(rev)return push(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{return alert('浏览器无法保存，请允许本地存储。')}list=next;gd.close();d.close();q.value='';render()}
+function save(next){if(pendingCloud||user&&!loaded){status('请先复制草稿，结束管理后到同步设置检查云端。');return}if(!validList(next)||new Blob([JSON.stringify(next)]).size>220000)return alert("无法保存，请检查配置或减少入口数量。");if(busy){$("#editNotice").textContent="请等待同步结束再保存";return}if(rev)return push(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{return alert('浏览器无法保存，请允许本地存储。')}list=next;gd.close();d.close();q.value='';render()}
 $('form').onsubmit=e=>{e.preventDefault();let name=$('#n').value.trim(),url=$('#u').value,group=$('#g').selectedIndex<2?$('#g').selectedIndex:$('#g').value
 if(!name||!valid(url))return alert('请填写名称及不含账号密码的 HTTPS 地址')
 let rest=list.filter(y=>y!==current),same=rest.filter(y=>y.group===group)
@@ -336,7 +338,20 @@ function tick(){$('time').textContent=new Date().toLocaleString('zh-CN',{timeZon
 const account=$('#account'), note=$('#notice'), authKey='iap.auth.v1'
 const originURL='https://tmktgfhynunrmftlgmnl.supabase.co', apiKey='sb_publishable_iWdF6XT9XuPsmZANPYGZSw_NihW3l_X'
 
-let rev=null,user=null,busy=false,loaded=false
+let rev=null,user=null,busy=false,loaded=false,lastCheck='',syncIssue='',pendingCloud=false
+function checkedNow(){
+ lastCheck=new Date().toLocaleString('zh-CN',{timeZone:'Asia/Tokyo',hour12:false})+' JST'
+ syncIssue='';pendingCloud=false
+}
+function overview(){
+ const session=readSession()
+ $('#syncSource').textContent=rev?'当前入口 · 云端配置':'当前入口 · 本机配置'
+ $('#sessionMode').textContent=!user?'未登录 · 入口仅保存在此浏览器':!session||session.id!==user?'登录状态已变，请刷新':(sessionStorage.getItem(authKey)?'仅当前标签页':'此设备保持登录')+' · 会话有效期内自动续期'
+ $('#syncTime').textContent=(lastCheck?'上次成功核对入口 '+lastCheck:user?'尚未完成云端核对':'登录后可检查云端入口')+(syncIssue?' · '+syncIssue:'')
+ const totals=entries(list).length+' 个入口 · '+folders(list).length+' 个自定义分组'
+ $('#syncCount').textContent=totals
+ $('#backupCount').textContent=(rev?'云端配置快照':'本机配置')+' · '+totals
+}
 function readSession(){try{return JSON.parse(sessionStorage.getItem(authKey)||localStorage.getItem(authKey))}catch{return null}}
 async function request(path,body,token,method=body?'POST':'GET'){
  const headers={apikey:apiKey,'Content-Type':'application/json'}
@@ -362,16 +377,17 @@ async function authorize(creds){
  })
 }
 function status(t){
+ overview()
  $("#groupNote").textContent=t;note.textContent=t;$('#feedback').textContent=t;$('#editNotice').textContent=t;$('#mode').textContent=rev?'云端配置':'本机配置'
  $('#signin').hidden=!!user;$('#online').hidden=!user
- $('#upload').hidden=!loaded||!!rev
+ $('#upload').hidden=!loaded||!!rev||pendingCloud
  $('#reload').textContent=rev?'重新载入云端':'检查云端'
  $('#accountBtn').textContent=user?'同步设置':'账号登录'
 }
 async function work(fn){
  if(busy)return
  busy=true;status('正在连接…')
- try{await fn()}catch(e){status(e instanceof TypeError||e.name==='TimeoutError'?'连接失败，请检查网络后重试。':e.message)}
+ try{await fn()}catch(e){syncIssue='本次同步未完成';overview();status(e instanceof TypeError||e.name==='TimeoutError'?'连接失败，请检查网络后重试。':e.message)}
  finally{busy=false}
 }
 const table='/rest/v1/iap_preferences?select=links,revision'
@@ -379,29 +395,36 @@ async function sync(creds){
  let s=await authorize(creds);user=s.id
  let rows=await request(table,null,s.token)
  if(readSession()?.id!==user)throw Error('请刷新后重试。')
- if(!rows.length){loaded=true;return status('云端还没有配置。打开同步设置可上传本机入口。')}
+ if(!rows.length){if(rev)throw Error('未找到原云端配置，当前入口已保留，请先备份再核对账号。');checkedNow();loaded=true;return status('云端还没有配置。打开同步设置可上传本机入口。')}
  let x=rows[0]
  if(!validList(x.links))throw Error('云端数据格式异常，已保留当前入口。')
- if((gd.open||d.open)&&rev!==x.revision)return status('云端有更新，请关闭编辑后重新载入。')
+ if(gd.open||d.open||editing||care.open){
+  if(rev!==x.revision){pendingCloud=true;syncIssue='检测到云端更新';return status('云端有更新，已保留草稿。请先复制修改，结束管理后重新载入。')}
+  return
+ }
+ checkedNow()
  loaded=true;rev=x.revision;list=x.links;render();status('已同步 · 本机原配置单独保留')
 }
 function push(next){
  return work(async()=>{
  let s=await authorize()
  let rows=await request(table+(rev?'&revision=eq.'+rev:''),rev?{links:next,revision:crypto.randomUUID()}:{links:next},s.token,rev?'PATCH':'POST')
- if(!rows.length)throw Error('另一台设备已修改入口。本次未保存，请重新载入云端。')
+ if(!rows.length){pendingCloud=true;throw Error('另一台设备已修改入口。本次未保存，请保留草稿后重新载入云端。')}
+ if(readSession()?.id!==s.id)throw Error('账号发生变化，请刷新核对。')
+ checkedNow()
  rev=rows[0].revision;list=next;gd.close();d.close();q.value='';render();status('已保存到云端')
  })
 }
-$('#accountBtn').onclick=()=>account.showModal()
+$('#accountBtn').onclick=()=>{overview();account.showModal()}
+$('#toCare').onclick=()=>{account.close();$('#careBtn').click()}
 account.addEventListener('close',()=>{if(!$('#portal').hidden){clearQuick();render()}})
 $('#closeAccount').onclick=()=>account.close()
 $('#signin').onsubmit=e=>{e.preventDefault();let creds={email:$('#email').value.trim(),password:$('#pass').value};$('#pass').value='';work(()=>sync(creds))}
 $('#upload').onclick=()=>push(list)
 $('#reload').onclick=()=>work(()=>sync())
 $('#logout').onclick=()=>{if(busy)return;let s=readSession();if(sessionStorage.getItem(authKey))sessionStorage.removeItem(authKey);else localStorage.removeItem(authKey);if(s)fetch(originURL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:apiKey,Authorization:'Bearer '+s.token},keepalive:true}).catch(()=>{});location.reload()}
-window.addEventListener('storage',e=>{if(e.key===authKey&&readSession()?.id!==user)location.reload()})
-window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&rev&&!gd.open&&!d.open&&!account.open&&!editing)work(()=>sync())})
+window.addEventListener('storage',e=>{if((e.key===authKey||e.key===null)&&readSession()?.id!==user)location.reload()})
+window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&user&&!document.querySelector('dialog[open]')&&!editing&&!q.value.trim())work(()=>sync())})
 status('');if(readSession()){user=readSession().id;work(()=>sync())}
 const lib=$('#library'),editor=$('#editor'),filter=$('#category'),search=$('#findRef'),info=$('#libState')
 const indexPath='/rest/v1/iap_reference_index?select=title,category,note,url,group_id,item_id,revision&order=section_no,item_no'
@@ -664,7 +687,7 @@ window.addEventListener('hashchange',route)
 account.addEventListener('close',()=>{if(!lib.hidden)readRefs()})
 route()
 const care=$('#care'),picker=$('#pickFile'),report=$('#careInfo')
-$('#careBtn').onclick=()=>{report.textContent='';care.showModal()}
+$('#careBtn').onclick=()=>{overview();report.textContent='';care.showModal()}
 $('#careClose').onclick=()=>care.close()
 $('#downloadLinks').onclick=()=>{
  const links=entries(list).map(({name,url,group,id})=>({name,url,group,id}))

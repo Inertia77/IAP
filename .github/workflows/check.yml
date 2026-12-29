@@ -73,10 +73,10 @@ jobs:
               assert.equal(await p.locator('#portal > nav b').filter({hasText:'TaskRing'}).count(),1);
               assert.equal(await p.locator('#portal a').count(),11);
             }
-            const p=await b.newPage();
+            const context=await b.newContext(),p=await context.newPage();
             p.setDefaultTimeout(5000);
             let rows=[],writes=0,library=[],resource={title:'Original',category:'News',url:'https://example.com/',note:'topic',group_id:'G',item_id:'I',revision:3};
-            await p.route('https://**',async r=>{
+            await context.route('https://**',async r=>{
               const req=r.request();
               if(!req.url().includes('.supabase.co/'))return r.abort();
               const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS'};
@@ -104,12 +104,13 @@ jobs:
             });
             await p.goto('file://'+process.cwd()+'/index.html');
             await p.click('#accountBtn');await p.uncheck('#remember');await p.fill('#email','test@example.org');await p.fill('#pass','fake');await p.click('#signin button');
-            await p.waitForSelector('#upload');assert(await p.evaluate(()=>!!sessionStorage.getItem('iap.auth.v1')&&!localStorage.getItem('iap.auth.v1')));assert.equal(writes,0);await p.click('#upload');
+            await p.waitForSelector('#upload');assert.match(await p.innerText('#sessionMode'),/仅当前标签页/);assert(await p.evaluate(()=>!!sessionStorage.getItem('iap.auth.v1')&&!localStorage.getItem('iap.auth.v1')));assert.equal(writes,0);await p.click('#upload');
             await p.waitForSelector('#feedback:text("已保存")');assert.equal(writes,1);
             await p.reload();await p.waitForSelector('#mode:text("云端配置")');
             await p.click('#add');await p.fill('#n','Conflict');await p.fill('#u','https://example.org');await p.click('dialog[open] form button:last-child');
             await p.waitForSelector('#editNotice:text("另一台设备")');
             assert.equal(await p.locator('#portal a').count(),11);
+            assert.equal(await p.inputValue('#n'),'Conflict');
             await p.click('#cancel');await p.setViewportSize({width:375,height:812});
             await p.fill('#q','topic');await p.waitForSelector('#quickResults a');
             assert.equal(await p.getAttribute('#quickResults a','href'),'https://example.com/');
@@ -166,6 +167,22 @@ jobs:
             await p.waitForSelector('#aiText:text("Updated prompt")');
             assert(await p.isHidden('#launchAI'));assert.equal(await p.textContent('#bindAI'),'更换 Chat');assert(await p.isDisabled('#copy'));assert(await p.isHidden('#openChat'));
             assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            await p.close();
+            const start='file://'+process.cwd()+'/index.html';
+            const fresh=await context.newPage();fresh.setDefaultTimeout(7000);await fresh.goto(start);
+            await fresh.click('#accountBtn');await fresh.waitForSelector('#signin');
+            await fresh.fill('#email','test@example.org');await fresh.fill('#pass','fake');await fresh.click('#signin button');
+            await fresh.waitForSelector('#feedback:text("已同步")');
+            assert.match(await fresh.innerText('#sessionMode'),/此设备保持登录/);
+            await fresh.evaluate(()=>{const k='iap.auth.v1',s=JSON.parse(localStorage.getItem(k));s.until=0;localStorage.setItem(k,JSON.stringify(s))});
+            await fresh.close();
+            const tab=await context.newPage();tab.setDefaultTimeout(7000);await tab.goto(start);
+            await tab.waitForSelector('#mode:text("云端配置")');
+            assert(await tab.evaluate(()=>JSON.parse(localStorage.getItem('iap.auth.v1')).until>Date.now()));
+            await tab.click('#accountBtn');await tab.click('#toCare');await tab.waitForSelector('#backupCount:text("11 个入口")');
+            await tab.click('#careClose');await tab.click('#accountBtn');await tab.click('#logout');
+            await tab.waitForSelector('#accountBtn:text("账号登录")');
+            assert(await tab.evaluate(()=>!localStorage.getItem('iap.auth.v1')));
             await b.close();
           })().catch(e=>{console.error(e);process.exit(1)})
           JS
