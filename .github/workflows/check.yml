@@ -81,6 +81,7 @@ jobs:
               if(!req.url().includes('.supabase.co/'))return r.abort();
               const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS'};
               if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
+              if(req.url().includes('/auth/v1/logout?scope=local'))return r.fulfill({headers,status:204});
               if(req.url().includes('/token?'))return r.fulfill({headers,json:{access_token:'a',refresh_token:'b',expires_in:3600,user:{id:'test'}}});
               if(req.url().includes('iap_ai_')){
                 let item={id:'w1',title:'Demo',enabled:true,note:'Sample prompt',url:'https://chatgpt.com/'};
