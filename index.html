@@ -54,7 +54,17 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 <main id="library" hidden>
 <section><h1>统一资料库</h1><button id="refreshLib">刷新</button><button id="newRef" disabled>＋ 新建资料</button></section>
 <section><input type="search" id="findRef" aria-label="搜索资料" placeholder="搜索标题、备注、分组或网址"><select id="category" aria-label="资料分组"><option value="">全部分组</option></select><select id="source" aria-label="资料来源"><option value="">全部来源</option><option>自建资料</option><option>生态资料</option></select></section>
-<p id="libState" role="status"></p><div id="results"></div></main>
+<div id="libTools"><select id="markView" aria-label="收藏与置顶"><option value="0">全部资料</option><option value="1">我的收藏</option><option value="2">已置顶</option></select>
+<button id="renameCat" disabled>自建分组改名</button><button id="resetLib">清除筛选</button></div>
+<style>
+#libTools,.refActions{display:flex;flex-wrap:wrap;gap:6px}
+#libTools>* ,#results .refActions button{font-size:13px;padding:9px 11px;min-height:40px}
+#results .resource{flex-direction:column;align-items:stretch;background:#1a1c23;padding:0;min-width:0}
+.refActions{padding:0 12px 12px}
+.refActions button:last-child{margin-left:auto}
+.refActions button[aria-pressed=true]{color:#ffdf9e;background:#46351f;border-color:#9e8048}
+#results .pinned{border-color:#90774e}
+</style><p id="libState" role="status"></p><div id="results"></div></main>
 <dialog id="editor"><form id="refForm"><h3>资料设置</h3><p id="refHint"></p>
 <label>标题<input id="rt" required maxlength="120"></label><label>网址<input type="url" pattern="https://.+" id="ru" required placeholder="https://"></label><label>分组<input id="rc" required maxlength="60" list="categories"></label><datalist id="categories"></datalist><label>备注<input id="rn" maxlength="500"></label>
 <output id="refError"></output><section><button type="button" id="removeRef">删除</button><button type="button" id="cancelRef">取消</button><button>保存</button></section></form></dialog>
@@ -390,8 +400,48 @@ window.addEventListener('focus',()=>{if(lib.hidden&&ai.hidden&&rev&&!gd.open&&!d
 status('');if(readSession()){user=readSession().id;work(()=>sync())}
 const lib=$('#library'),editor=$('#editor'),filter=$('#category'),search=$('#findRef'),info=$('#libState')
 const indexPath='/rest/v1/iap_reference_index?select=title,category,note,url,group_id,item_id,revision&order=section_no,item_no'
-const libraryPath='/rest/v1/iap_library?select=entries,revision'
+const libraryPath='/rest/v1/iap_library?select=entries,revision,marks'
 let own=[],refs=[],version=null,ready=false,writing=false,idx=-1,seq=0
+let marks={}
+const markView=$('#markView'),renameCat=$('#renameCat')
+function markKey(x,local){
+ return local?(x.uid?'local:'+x.uid:null):x.item_id?JSON.stringify([x.group_id,x.item_id]):null
+}
+async function saveLibrary(next,flags){
+ const s=await authorize()
+ const body={entries:next,marks:flags}
+ if(version)body.revision=crypto.randomUUID()
+ const rows=await request(libraryPath+(version?'&revision=eq.'+version:''),body,s.token,version?'PATCH':'POST')
+ if(!rows.length||readSession()?.id!==s.id||!rows[0].marks)throw Error()
+ own=rows[0].entries;version=rows[0].revision;marks=rows[0].marks
+}
+async function organize(next,flags){
+ if(writing||!ready||editor.open)return
+ writing=true;info.textContent='正在保存…'
+ try{await saveLibrary(next,flags);showRefs(true)}
+ catch{info.textContent='未确认保存，请刷新资料库后重试。'}
+ finally{writing=false}
+}
+function toggleMark(i,bit){
+ const next=own.slice(),local=i<own.length
+ if(local&&!next[i].uid)next[i]={...next[i],uid:crypto.randomUUID()}
+ const key=markKey(local?next[i]:refs[i-own.length],local)
+ if(!key)return
+ const flags={...marks},value=(flags[key]||0)^bit
+ if(value)flags[key]=value;else delete flags[key]
+ organize(next,flags)
+}
+renameCat.onclick=async()=>{
+ const from=filter.value
+ if(!from||!ready||writing)return
+ const name=prompt('重命名「'+from+'」下所有自建资料的分组。生态资料保持原分组。',from)?.trim()
+ if(!name||name===from)return
+ if(name.length>60||[...own,...refs].some(x=>x.category===name))return alert('请使用不超过 60 字且未占用的组名。')
+ await organize(own.map(x=>x.category===from?{...x,category:name}:x),marks)
+ if(own.some(x=>x.category===name)){filter.value=name;showRefs()}
+}
+$('#resetLib').onclick=()=>{search.value=filter.value=$('#source').value='';markView.value='0';showRefs()}
+markView.onchange=()=>showRefs()
 function showRefs(reset=false){
  if(!ready)return
  const all=[...own,...refs]
@@ -402,31 +452,41 @@ function showRefs(reset=false){
   filter.value=prev;if(filter.selectedIndex<0)filter.selectedIndex=0
  }
  const out=$('#results');out.replaceChildren()
- all.forEach((x,i)=>{
+ renameCat.disabled=!filter.value||!own.some(x=>x.category===filter.value)||$('#source').value==='生态资料'
+ const words=search.value.trim().toLowerCase().split(/\s+/)
+ all.map((x,i)=>({x,i,flag:marks[markKey(x,i<own.length)]||0})).sort((a,b)=>(b.flag&2)-(a.flag&2)).forEach(({x,i,flag})=>{
+  if(+markView.value&&!(flag&+markView.value))return
   const src=i<own.length?'自建资料':'生态资料'
   if(filter.value&&filter.value!==x.category||$('#source').value&&$('#source').value!==src)return
-  if(![x.title,x.note,x.category,x.url].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))return
+  const hay=[x.title,x.note,x.category,x.url].join(' ').toLowerCase()
+  if(!words.every(word=>hay.includes(word)))return
   let row=document.createElement('div'),a=document.createElement('a')
   row.className='resource';a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'
   for(const [tag,t] of [['small',src+' · '+x.category],['b',x.title],['span',x.note],['span',new URL(x.url).hostname]]){
    if(t){let el=document.createElement(tag);el.textContent=t;a.append(el)}
   }
-  row.append(a)
-  if(i<own.length||x.item_id){let btn=document.createElement('button');btn.textContent='编辑';btn.onclick=()=>editRef(i);row.append(btn)}
+  const actions=document.createElement('div');actions.className='refActions'
+  row.append(a,actions);row.classList.toggle('pinned',!!(flag&2))
+  if(i<own.length||x.item_id)for(const [bit,label] of [[1,'收藏'],[2,'置顶']]){
+   const btn=document.createElement('button')
+   btn.className=bit===1?'fav':'pin';btn.textContent=(flag&bit?'取消':'')+label
+   btn.setAttribute('aria-pressed',String(!!(flag&bit)));btn.onclick=()=>toggleMark(i,bit);actions.append(btn)
+  }
+  if(i<own.length||x.item_id){let btn=document.createElement('button');btn.textContent='编辑';btn.className='editRef';btn.onclick=()=>editRef(i);actions.append(btn)}
   out.append(row)
  })
- info.textContent=(out.childElementCount?'显示 '+out.childElementCount+' / '+all.length+' 条':'没有匹配的资料')+'　·　生态资料的修改会同步到 TaskRing'
+ info.textContent=(out.childElementCount?'显示 '+out.childElementCount+' / '+all.length+' 条':'没有匹配的资料')+'　·　收藏和置顶仅保存在 IAP，编辑生态资料会同步到 TaskRing'
 }
 async function readRefs(){
  if(writing||editor.open)return
- const id=++seq;ready=false;$('#newRef').disabled=true;$('#results').replaceChildren()
+ const id=++seq;renameCat.disabled=true;ready=false;$('#newRef').disabled=true;$('#results').replaceChildren()
  if(!user){info.textContent='请先点击右上角「账号登录」，查看个人资料。';return}
  info.textContent='正在读取个人资料…'
  try{
   const s=await authorize()
   const [rows,index]=await Promise.all([request(libraryPath,null,s.token),request(indexPath,null,s.token)])
   if(id!==seq||readSession()?.id!==s.id)return
-  own=rows[0]?.entries||[];version=rows[0]?.revision||null
+  marks=rows[0]?.marks||{};own=rows[0]?.entries||[];version=rows[0]?.revision||null
   if(!own.every(x=>x&&valid(x.url)&&typeof x.title==='string'&&typeof x.category==='string'))throw Error()
   refs=index.filter(x=>valid(x.url));ready=true;$('#newRef').disabled=false;showRefs(true)
  }catch{if(id===seq)info.textContent='读取失败，请检查网络或登录状态后刷新。'}
@@ -466,14 +526,13 @@ async function writeRef(remove){
    return
   }
   if(next.some((e,i)=>i!==idx&&e.url===x.url&&e.category===x.category)){err.textContent='该分组已有此地址。';return}
-  if(idx<0)next.unshift(x);else next[idx]=x
+  if(idx<0)next.unshift({...x,uid:crypto.randomUUID()});else next[idx]={...next[idx],...x}
  }
  writing=true;err.textContent='正在保存…'
  try{
-  const s=await authorize()
-  const rows=await request(libraryPath+(version?'&revision=eq.'+version:''),version?{entries:next,revision:crypto.randomUUID()}:{entries:next},s.token,version?'PATCH':'POST')
-  if(!rows.length)throw Error()
-  own=rows[0].entries;version=rows[0].revision;editor.close();search.value=filter.value=$('#source').value='';showRefs(true)
+  const flags={...marks}
+  if(remove)delete flags[markKey(own[idx],true)]
+  await saveLibrary(next,flags);markView.value='0';editor.close();search.value=filter.value=$('#source').value='';showRefs(true)
  }catch{err.textContent='未确认保存。请保留输入，检查网络或关闭后刷新资料库，核对最新版本。'}
  finally{writing=false}
 }

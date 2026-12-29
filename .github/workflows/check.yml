@@ -93,7 +93,7 @@ jobs:
               }
               if(req.url().includes('iap_reference_index'))return r.fulfill({headers,json:[resource,{title:'Unsafe',category:'News',url:'javascript:alert(1)'}]});
               if(req.url().includes('iap_library')){
-                if(req.method()!=='GET')library=[{entries:req.postDataJSON().entries,revision:'rev'}];
+                if(req.method()!=='GET')library=[{entries:req.postDataJSON().entries,marks:req.postDataJSON().marks,revision:'rev'}];
                 return r.fulfill({headers,json:library});
               }
               if(req.method()==='POST'){writes++;rows=[{revision:'first',links:req.postDataJSON().links}]}
@@ -120,8 +120,8 @@ jobs:
             assert.equal(await p.inputValue('#q'),'');
             await p.click('#libraryButton');await p.waitForSelector('#results a');
             assert.equal(await p.locator('#results a').count(),1);
-            assert.equal(await p.locator('#results button').count(),1);
-            await p.click('#results button');
+            assert.equal(await p.locator('#results .editRef').count(),1);
+            await p.click('#results .editRef');
             assert(await p.isHidden('#removeRef'));assert(!await p.isEditable('#rc'));
             await p.fill('#rt','Stale');await p.click('#refForm button:last-child');await p.waitForSelector('#refError:text("未确认保存")');
             await p.fill('#rt','Revised');await p.click('#refForm button:last-child');await p.waitForSelector('#results b:text("Revised")');
@@ -130,11 +130,23 @@ jobs:
             await p.click('#newRef');await p.fill('#rt','New');await p.fill('#ru','https://example.org');
             await p.click('#refForm button:last-child');await p.waitForSelector('#results b:text("New")');
             await p.reload();await p.waitForSelector('#results b:text("New")');
+            await p.click('#results .fav');await p.waitForSelector('.fav[aria-pressed=true]');
+            await p.locator('.resource').filter({hasText:'Revised'}).locator('.pin').click();
+            await p.waitForSelector('.pinned');await p.reload();await p.waitForSelector('.pinned');
+            assert.equal(await p.locator('#results b').first().innerText(),'Revised');
+            await p.selectOption('#markView','1');assert.equal(await p.innerText('#results b'),'New');
+            await p.selectOption('#markView','2');assert.equal(await p.innerText('#results b'),'Revised');
+            await p.click('.pin');await p.waitForSelector('.pinned',{state:'detached'});
+            await p.click('#resetLib');await p.selectOption('#category','个人收藏');
+            p.once('dialog',d=>d.accept('Books'));await p.click('#renameCat');
+            await p.waitForSelector('#results small:text("Books")');await p.click('#resetLib');
+            await p.fill('#findRef','Books New');assert.equal(await p.innerText('#results b'),'New');
+            await p.click('#resetLib');
             await p.selectOption('#category','News');assert.equal(await p.locator('#results a').count(),1);
             await p.selectOption('#category','');await p.fill('#findRef','topic');assert.equal(await p.locator('#results a').count(),1);
-            await p.fill('#findRef','');await p.click('#results button');await p.fill('#rt','Updated');await p.click('#refForm button:last-child');
+            await p.fill('#findRef','');await p.click('#results .editRef');await p.fill('#rt','Updated');await p.click('#refForm button:last-child');
             await p.waitForSelector('#results b:text("Updated")');
-            await p.click('#results button');p.on('dialog',d=>d.accept());await p.click('#removeRef');await p.waitForSelector('#editor',{state:'hidden'});
+            await p.click('#results .editRef');p.on('dialog',d=>d.accept());await p.click('#removeRef');await p.waitForSelector('#editor',{state:'hidden'});
             assert.equal(library[0].entries.length,0);
             await p.click('#aiButton');await p.waitForSelector('#aiText:text("Sample prompt")');
             assert.equal(await p.textContent('#openChat'),'打开 ChatGPT');
