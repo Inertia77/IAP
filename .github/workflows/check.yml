@@ -150,12 +150,19 @@ jobs:
             assert.equal(library[0].entries.length,0);
             await p.click('#aiButton');await p.waitForSelector('#aiText:text("Sample prompt")');
             assert.equal(await p.textContent('#openChat'),'打开 ChatGPT');
-            await p.click('#copy');await p.click('#aiEdit');await p.fill('#prompt','Updated prompt');
+            await p.selectOption('#chatState','bound');assert(await p.isHidden('#detail'));
+            await p.selectOption('#chatState','pending');assert(await p.isVisible('#detail'));
+            await p.selectOption('#domainAI','游戏');assert(await p.isHidden('#detail'));
+            await p.click('#clearAI');await p.fill('#aiQ','Demo Sample');assert(await p.isVisible('#detail'));
+            await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{window.copied=t}},configurable:true}));
+            const [popup]=await Promise.all([p.waitForEvent('popup'),p.click('#launchAI')]);await popup.close();
+            assert.equal(await p.evaluate(()=>window.copied),'Sample prompt');
+            await p.click('#copy');await p.click('#bindAI');assert(await p.evaluate(()=>document.activeElement.id==='chat'));await p.fill('#prompt','Updated prompt');
             await p.fill('#chat','https://example.org/');await p.click('#aiForm button:last-child');
             await p.waitForSelector('#aiError:text("请填写")');
             await p.fill('#chat','https://chatgpt.com/c/demo');await p.selectOption('#enabled',{index:1});await p.click('#aiForm button:last-child');
             await p.waitForSelector('#aiText:text("Updated prompt")');
-            assert(await p.isDisabled('#copy'));assert(await p.isHidden('#openChat'));
+            assert(await p.isHidden('#launchAI'));assert.equal(await p.textContent('#bindAI'),'更换 Chat');assert(await p.isDisabled('#copy'));assert(await p.isHidden('#openChat'));
             assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             await b.close();
           })().catch(e=>{console.error(e);process.exit(1)})

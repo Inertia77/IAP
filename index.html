@@ -91,10 +91,15 @@ header strong{display:flex;align-items:center;gap:12px}.brand{display:inline-blo
 <main id="ai" hidden>
 <section><h1>AI 协作</h1><button id="aiReload">刷新</button><button id="aiAdd" disabled>＋ 新建工作流</button></section>
 <section><input type="search" id="aiQ" placeholder="搜索工作流或 Prompt" aria-label="搜索工作流"><select id="aiFilter" aria-label="工作流状态"><option value="on">启用中</option><option value="off">已停用</option><option value="all">全部</option></select></section>
+<div class="aiTools">
+<select id="domainAI" aria-label="工作流分类"><option value="">全部分类</option></select>
+<select id="chatState" aria-label="对话关联"><option value="">全部关联状态</option><option value="bound">专属 Chat</option><option value="pending">待关联</option></select>
+<button id="clearAI">清除筛选</button></div>
+<style>.aiTools,#detail section{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}.aiTools>*{font-size:14px}#aiList small{font-size:12px;margin-top:4px}#launchAI{background:#f6dda3;color:#151515}#detail button,#detail a{font-size:14px}#detail [hidden]{display:none}#aiTitle{overflow-wrap:anywhere}#aiInfo{font-size:14px}#aiLayout{align-items:start}</style>
 <p id="aiStatus" role="status"></p>
 <div id="aiLayout"><div id="aiList"></div><div id="detail" hidden>
 <h2 id="aiTitle"></h2><p id="aiInfo"></p>
-<section><button id="copy">复制 Prompt</button><a id="openChat" target="_blank" rel="noopener noreferrer">打开 Chat</a><button id="aiEdit">编辑</button></section>
+<section><button id="launchAI">复制并打开</button><button id="bindAI">关联 Chat</button><button id="copy">复制 Prompt</button><a id="openChat" target="_blank" rel="noopener noreferrer">打开 Chat</a><button id="aiEdit">编辑</button></section>
 <pre id="aiText" tabindex="0"></pre><details id="previous"><summary>历史 Chat</summary><div id="past"></div></details>
 </div></div></main>
 <dialog id="aiDialog"><form id="aiForm"><h3>工作流设置</h3><p>保存后同步更新 TaskRing 的同一条工作流。</p>
@@ -303,7 +308,7 @@ function showQuick(){
   for(const item of matches){
    const el=document.createElement(workflow?'button':'a')
    el.textContent=item.title||item.url
-   if(workflow)el.onclick=()=>{aq.value='';af.value='on';selected=item;location.hash='ai'}
+   if(workflow)el.onclick=()=>{resetAI();selected=item;location.hash='ai'}
    else{el.target='_blank';el.rel='noopener noreferrer';el.href=item.url;const meta=document.createElement('small');meta.textContent=item.category||new URL(item.url).hostname;el.append(meta)}
    extra.append(el)
   }
@@ -546,13 +551,25 @@ search.oninput=filter.onchange=$('#source').onchange=()=>showRefs()
 const ai=$('#ai'),ad=$('#aiDialog'),as=$('#aiStatus'),aq=$('#aiQ'),af=$('#aiFilter')
 let workflows=[],selected=null,revision=null,aiSeq=0,saving=false,editId=null
 function chatOK(u){return valid(u)&&/^https:\/\/chatgpt\.com(\/\S*)?$/.test(u)}
+const domainAI=$('#domainAI'),chatState=$('#chatState')
+const areas=[['创作',/创作|视频|选题|稿件/],['游戏',/GUCC|游戏|角色|版本|兑换码/i],['学习',/学习|课程|双轨|academy/i],['资讯与生活',/新闻|东京|政策|日程|邮件|活动/],['系统维护',/SQL|项目|资料|巡检|同步/i],['其他',/.*/]]
+for(const [name] of areas)domainAI.add(new Option(name,name))
+const area=w=>areas.find(([,re])=>re.test(w.title))[0]
+const bound=w=>chatOK(w.url)&&/\/c\/[a-zA-Z0-9_-]+\/?$/.test(new URL(w.url).pathname)
+function resetAI(){aq.value=domainAI.value=chatState.value='';af.value='on'}
+$('#clearAI').onclick=()=>{resetAI();paint()}
+domainAI.onchange=chatState.onchange=()=>paint()
 function paint(){
- const matches=workflows.filter(w=>(af.value==='all'||w.enabled===(af.value==='on'))&&[w.title,w.note].join(' ').toLowerCase().includes(aq.value.trim().toLowerCase()))
+ const terms=aq.value.toLowerCase().trim().split(/\s+/)
+ const scope=workflows.filter(w=>(af.value==='all'||w.enabled===(af.value==='on'))&&(!domainAI.value||domainAI.value===area(w))&&terms.every(t=>[w.title,w.note,area(w)].join(' ').toLowerCase().includes(t)))
+ const matches=scope.filter(w=>!chatState.value||bound(w)===(chatState.value==='bound'))
+ if(!user||$('#aiAdd').disabled)return
  if(!matches.includes(selected))selected=matches[0]
  const pane=$('#aiList');pane.replaceChildren()
- as.textContent=matches.length+' / '+workflows.length+' 条　·　复制后到 Chat 手动发送'
+ as.textContent='显示 '+matches.length+' 条 · 当前范围 '+scope.length+' 条，其中 '+scope.filter(w=>!bound(w)).length+' 条待关联 · 由你手动发送'
  for(const w of matches){
   let btn=document.createElement('button');btn.textContent=(w.enabled?'':'停用 · ')+w.title;btn.setAttribute('aria-pressed',w===selected)
+  const meta=document.createElement('small');meta.textContent=area(w)+' · '+(bound(w)?'专属 Chat':'待关联');btn.append(meta)
   btn.onclick=()=>{selected=w;paint()};pane.append(btn)
  }
  $('#detail').hidden=!selected
@@ -561,7 +578,11 @@ function paint(){
  $('#aiTitle').textContent=w.title;$('#aiText').textContent=w.note;$('#aiText').scrollTop=0
  $('#aiInfo').textContent=(w.enabled?'启用中':'已停用')+'　·　'+w.note.length+' 字符'
  a.hidden=!chatOK(w.url)||!w.enabled;a.href=chatOK(w.url)?w.url:'https://chatgpt.com/'
- a.textContent=new URL(a.href).pathname==='/'?'打开 ChatGPT':'打开关联 Chat'
+ a.textContent=bound(w)?'打开关联 Chat':new URL(a.href).pathname==='/'?'打开 ChatGPT':'打开链接'
+ $('#bindAI').textContent=bound(w)?'更换 Chat':'关联 Chat'
+ $('#launchAI').hidden=!w.enabled||!chatOK(w.url)
+ $('#launchAI').textContent=bound(w)?'复制并打开 Chat':'复制并打开 ChatGPT'
+ $('#aiInfo').textContent=area(w)+' · '+$('#aiInfo').textContent+(bound(w)?' · 已关联专属 Chat':' · 尚未关联专属 Chat')
  $('#copy').disabled=!w.enabled;$('#copy').textContent='复制 Prompt'
  let past=$('#past');past.replaceChildren();$('#previous').open=false
  for(const h of w.ai_chat_history||[]){
@@ -591,6 +612,17 @@ $('#copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(item.note);if(item===selected)$('#copy').textContent='已复制'}
  catch{const range=document.createRange();range.selectNodeContents($('#aiText'));getSelection().removeAllRanges();getSelection().addRange(range);as.textContent='请手动复制已选中的 Prompt。'}
 }
+$('#launchAI').onclick=async()=>{
+ const item=selected
+ if(!item?.enabled||!chatOK(item.url))return
+ try{
+  await navigator.clipboard.writeText(item.note)
+  if(selected!==item||ai.hidden)return
+  $('#openChat').click()
+  as.textContent='Prompt 已复制，请在对话中粘贴并确认发送。若未跳转，请点击打开链接。'
+ }catch{as.textContent='剪贴板不可用，请点击「复制 Prompt」手动复制。'}
+}
+$('#bindAI').onclick=()=>{openAI(selected);$('#chat').focus();$('#chat').select()}
 function openAI(w){
  editId=w?.id||null;$('#aiName').value=w?.title||'';$('#chat').value=w?.url||'https://chatgpt.com/'
  $('#prompt').value=w?.note||'';$('#enabled').selectedIndex=w&&!w.enabled?1:0;$('#aiError').textContent='';ad.showModal()
@@ -598,12 +630,12 @@ function openAI(w){
 $('#aiForm').onsubmit=async e=>{
  e.preventDefault();if(saving)return
  const err=$('#aiError'),payload={expected:revision,item_id:editId,label:$('#aiName').value.trim(),chat:$('#chat').value.trim(),prompt:$('#prompt').value,active:!$('#enabled').selectedIndex}
- if(!chatOK(payload.chat)||!payload.label||!payload.prompt.trim()){err.textContent='请填写名称、Prompt 和 https://chatgpt.com/ 下的地址。';return}
+ if(!chatOK(payload.chat)||(!bound({url:payload.chat})&&new URL(payload.chat).pathname!=="/"&&payload.chat!==selected?.url)||!payload.label||!payload.prompt.trim()){err.textContent='请填写名称、Prompt 和专属 Chat 的 /c/ 链接，暂不关联请用 https://chatgpt.com/ 。';return}
  saving=true;err.textContent='正在保存…'
  try{
   const s=await authorize(),data=await request('/rest/v1/rpc/iap_ai_save',payload,s.token)
   if(readSession()?.id!==s.id)throw Error()
-  aq.value='';af.value=payload.active?'on':'off'
+  resetAI();af.value=payload.active?'on':'off'
   adoptAI(data,editId||data.items.at(-1).id);ad.close();as.textContent='已保存至共享工作流。'
  }catch{err.textContent='未确认保存。请复制保留修改，关闭编辑后刷新，核对最新版本。'}
  finally{saving=false}
