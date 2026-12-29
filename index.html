@@ -384,7 +384,7 @@ async function request(path,body,token,method=body?'POST':'GET'){
  return res.status===204?null:res.json()
 }
 async function authorize(creds){
- return navigator.locks.request(authKey,async()=>{
+ const refresh=async()=>{
  let s=readSession()
  if(!creds&&(!s||user&&user!==s.id))throw Error('账号发生变化，请刷新。')
  if(!creds&&s.until>Date.now()+60000)return s
@@ -396,7 +396,8 @@ async function authorize(creds){
  target.setItem(authKey,JSON.stringify(s))
  if(creds)(persistent?sessionStorage:localStorage).removeItem(authKey)
  return s
- })
+ }
+ return navigator.locks?.request ? navigator.locks.request(authKey,refresh) : refresh()
 }
 function status(t){
  overview()
